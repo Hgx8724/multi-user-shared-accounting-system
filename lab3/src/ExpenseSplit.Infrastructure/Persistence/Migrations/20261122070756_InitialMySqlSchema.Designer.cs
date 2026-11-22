@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace ExpenseSplit.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(ExpenseSplitDbContext))]
-    [Migration("20261121102004_MergeMembershipPeriodIntoLedgerMembership")]
-    partial class MergeMembershipPeriodIntoLedgerMembership
+    [Migration("20261122070756_InitialMySqlSchema")]
+    partial class InitialMySqlSchema
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -105,9 +105,7 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EntryId");
-
-                    b.HasIndex("LedgerId");
+                    b.HasIndex("LedgerId", "EntryId");
 
                     b.HasIndex("RecipientUserId", "ReadAtUtc", "CreatedAtUtc");
 
@@ -174,8 +172,6 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ApplicantMembershipId");
-
                     b.HasIndex("PendingEntryId")
                         .IsUnique()
                         .HasDatabaseName("UX_approval_requests_pending_entry");
@@ -184,13 +180,15 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("UX_approval_requests_pending_membership");
 
-                    b.HasIndex("ReviewerMembershipId");
+                    b.HasIndex("LedgerId", "ApplicantMembershipId");
 
-                    b.HasIndex("EntryId", "Status");
+                    b.HasIndex("LedgerId", "ReviewerMembershipId");
 
                     b.HasIndex("LedgerId", "Status");
 
-                    b.HasIndex("TargetMembershipId", "Status");
+                    b.HasIndex("LedgerId", "EntryId", "Status");
+
+                    b.HasIndex("LedgerId", "TargetMembershipId", "Status");
 
                     b.ToTable("approval_requests", null, t =>
                         {
@@ -220,6 +218,9 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("EntryId")
                         .HasColumnType("char(36)");
 
+                    b.Property<Guid>("LedgerId")
+                        .HasColumnType("char(36)");
+
                     b.Property<Guid>("OperatorUserId")
                         .HasColumnType("char(36)");
 
@@ -227,7 +228,7 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("OperatorUserId");
 
-                    b.HasIndex("EntryId", "ChangeNo")
+                    b.HasIndex("LedgerId", "EntryId", "ChangeNo")
                         .IsUnique();
 
                     b.ToTable("change_records", (string)null);
@@ -275,7 +276,7 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("LedgerId", "Enabled");
 
-                    b.HasIndex("TargetEntryId", "TargetAction");
+                    b.HasIndex("LedgerId", "TargetEntryId", "TargetAction");
 
                     b.ToTable("exemption_rules", (string)null);
                 });
@@ -332,9 +333,9 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CorrectionOfEntryId");
+                    b.HasIndex("LedgerId", "CorrectionOfEntryId");
 
-                    b.HasIndex("CreatorMembershipId");
+                    b.HasIndex("LedgerId", "CreatorMembershipId");
 
                     b.HasIndex("LedgerId", "OccurredAtUtc");
 
@@ -358,6 +359,9 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("EntryId")
                         .HasColumnType("char(36)");
 
+                    b.Property<Guid>("LedgerId")
+                        .HasColumnType("char(36)");
+
                     b.Property<DateTime>("PaidAtUtc")
                         .HasColumnType("datetime(6)");
 
@@ -366,9 +370,9 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("PayerMembershipId");
+                    b.HasIndex("LedgerId", "PayerMembershipId");
 
-                    b.HasIndex("EntryId", "PayerMembershipId")
+                    b.HasIndex("LedgerId", "EntryId", "PayerMembershipId")
                         .IsUnique();
 
                     b.ToTable("expense_payments", null, t =>
@@ -386,6 +390,9 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetime(6)");
 
                     b.Property<Guid>("EntryId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("LedgerId")
                         .HasColumnType("char(36)");
 
                     b.Property<int>("ParticipantCount")
@@ -409,6 +416,8 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("EntryId")
                         .IsUnique();
+
+                    b.HasIndex("LedgerId", "EntryId");
 
                     b.ToTable("expense_split_plans", null, t =>
                         {
@@ -454,6 +463,9 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                     b.Property<long>("AmountCents")
                         .HasColumnType("bigint");
 
+                    b.Property<Guid>("LedgerId")
+                        .HasColumnType("char(36)");
+
                     b.Property<Guid>("MembershipId")
                         .HasColumnType("char(36)");
 
@@ -465,9 +477,9 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("MembershipId");
+                    b.HasIndex("LedgerId", "MembershipId");
 
-                    b.HasIndex("SplitPlanId", "MembershipId")
+                    b.HasIndex("LedgerId", "SplitPlanId", "MembershipId")
                         .IsUnique();
 
                     b.ToTable("split_shares", null, t =>
@@ -946,11 +958,73 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                     b.HasIndex("InviteCodeHash")
                         .IsUnique();
 
-                    b.HasIndex("InvitedByMembershipId");
-
                     b.HasIndex("LedgerId", "ExpiresAtUtc");
 
+                    b.HasIndex("LedgerId", "InvitedByMembershipId");
+
                     b.ToTable("ledger_invitations", (string)null);
+                });
+
+            modelBuilder.Entity("ExpenseSplit.Domain.Ledgers.LedgerLifecycleHold", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime?>("ExpiresAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("HoldType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<Guid>("LedgerId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<DateTime?>("ReleasedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid?>("ReleasedByUserId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("ReleasedByUserId");
+
+                    b.HasIndex("LedgerId", "Status", "ExpiresAtUtc");
+
+                    b.ToTable("ledger_lifecycle_holds", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ledger_lifecycle_holds_active_release", "`Status` <> 'Active' OR (`ReleasedAtUtc` IS NULL AND `ReleasedByUserId` IS NULL)");
+
+                            t.HasCheckConstraint("CK_ledger_lifecycle_holds_expiry_order", "`ExpiresAtUtc` IS NULL OR `ExpiresAtUtc` > `CreatedAtUtc`");
+
+                            t.HasCheckConstraint("CK_ledger_lifecycle_holds_release_order", "`ReleasedAtUtc` IS NULL OR `ReleasedAtUtc` >= `CreatedAtUtc`");
+
+                            t.HasCheckConstraint("CK_ledger_lifecycle_holds_released_fields", "`Status` <> 'Released' OR (`ReleasedAtUtc` IS NOT NULL AND `ReleasedByUserId` IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("ExpenseSplit.Domain.Ledgers.LedgerMembership", b =>
@@ -1012,6 +1086,65 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_ledger_memberships_inactive_period", "`Status` <> 'Inactive' OR `LeftAtUtc` IS NOT NULL");
 
                             t.HasCheckConstraint("CK_ledger_memberships_period_order", "`LeftAtUtc` IS NULL OR `LeftAtUtc` >= `JoinedAtUtc`");
+                        });
+                });
+
+            modelBuilder.Entity("ExpenseSplit.Domain.Ledgers.LedgerOwnershipTransfer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid>("FromMembershipId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("LedgerId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid?>("PendingLedgerId")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("char(36)")
+                        .HasComputedColumnSql("CASE WHEN `Status` = 'Pending' THEN `LedgerId` ELSE NULL END", true);
+
+                    b.Property<DateTime>("RequestedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("ResolvedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<Guid>("ToMembershipId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PendingLedgerId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ledger_ownership_transfers_pending");
+
+                    b.HasIndex("LedgerId", "FromMembershipId");
+
+                    b.HasIndex("LedgerId", "Status");
+
+                    b.HasIndex("LedgerId", "ToMembershipId");
+
+                    b.ToTable("ledger_ownership_transfers", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ledger_ownership_transfers_distinct_members", "`FromMembershipId` <> `ToMembershipId`");
+
+                            t.HasCheckConstraint("CK_ledger_ownership_transfers_expiry_order", "`ExpiresAtUtc` > `RequestedAtUtc`");
+
+                            t.HasCheckConstraint("CK_ledger_ownership_transfers_resolved_state", "(`Status` = 'Pending' AND `ResolvedAtUtc` IS NULL) OR (`Status` <> 'Pending' AND `ResolvedAtUtc` IS NOT NULL)");
                         });
                 });
 
@@ -1079,6 +1212,9 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)");
 
+                    b.Property<Guid>("LedgerId")
+                        .HasColumnType("char(36)");
+
                     b.Property<Guid>("MembershipId")
                         .HasColumnType("char(36)");
 
@@ -1093,9 +1229,9 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("MembershipId");
+                    b.HasIndex("LedgerId", "MembershipId");
 
-                    b.HasIndex("ReportId", "MembershipId")
+                    b.HasIndex("LedgerId", "ReportId", "MembershipId")
                         .IsUnique();
 
                     b.ToTable("settlement_lines", (string)null);
@@ -1130,9 +1266,9 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("GeneratedByMembershipId");
-
                     b.HasIndex("LedgerId", "GeneratedAtUtc");
+
+                    b.HasIndex("LedgerId", "GeneratedByMembershipId");
 
                     b.HasIndex("LedgerId", "IdempotencyKey")
                         .IsUnique();
@@ -1154,6 +1290,9 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                     b.Property<long>("EntryVersionAtSettlement")
                         .HasColumnType("bigint");
 
+                    b.Property<Guid>("LedgerId")
+                        .HasColumnType("char(36)");
+
                     b.Property<Guid>("ReportId")
                         .HasColumnType("char(36)");
 
@@ -1162,7 +1301,9 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                     b.HasIndex("EntryId")
                         .IsUnique();
 
-                    b.HasIndex("ReportId");
+                    b.HasIndex("LedgerId", "EntryId");
+
+                    b.HasIndex("LedgerId", "ReportId");
 
                     b.ToTable("settlement_report_entries", null, t =>
                         {
@@ -1195,16 +1336,19 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("DebtorMembershipId")
                         .HasColumnType("char(36)");
 
+                    b.Property<Guid>("LedgerId")
+                        .HasColumnType("char(36)");
+
                     b.Property<Guid>("ReportId")
                         .HasColumnType("char(36)");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CreditorMembershipId");
+                    b.HasIndex("LedgerId", "CreditorMembershipId");
 
-                    b.HasIndex("DebtorMembershipId");
+                    b.HasIndex("LedgerId", "DebtorMembershipId");
 
-                    b.HasIndex("ReportId", "DebtorMembershipId", "CreditorMembershipId")
+                    b.HasIndex("LedgerId", "ReportId", "DebtorMembershipId", "CreditorMembershipId")
                         .IsUnique()
                         .HasDatabaseName("UX_settlement_transfers_report_parties");
 
@@ -1230,11 +1374,6 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("ExpenseSplit.Domain.Auditing.Notification", b =>
                 {
-                    b.HasOne("ExpenseSplit.Domain.Expenses.ExpenseEntry", null)
-                        .WithMany()
-                        .HasForeignKey("EntryId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
                     b.HasOne("ExpenseSplit.Domain.Ledgers.Ledger", null)
                         .WithMany()
                         .HasForeignKey("LedgerId")
@@ -1246,21 +1385,16 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                         .HasForeignKey("RecipientUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("ExpenseSplit.Domain.Expenses.ExpenseEntry", null)
+                        .WithMany()
+                        .HasForeignKey("LedgerId", "EntryId")
+                        .HasPrincipalKey("LedgerId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("ExpenseSplit.Domain.Expenses.ApprovalRequest", b =>
                 {
-                    b.HasOne("ExpenseSplit.Domain.Ledgers.LedgerMembership", null)
-                        .WithMany()
-                        .HasForeignKey("ApplicantMembershipId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("ExpenseSplit.Domain.Expenses.ExpenseEntry", null)
-                        .WithMany()
-                        .HasForeignKey("EntryId")
-                        .OnDelete(DeleteBehavior.Cascade);
-
                     b.HasOne("ExpenseSplit.Domain.Ledgers.Ledger", null)
                         .WithMany()
                         .HasForeignKey("LedgerId")
@@ -1269,27 +1403,43 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
 
                     b.HasOne("ExpenseSplit.Domain.Ledgers.LedgerMembership", null)
                         .WithMany()
-                        .HasForeignKey("ReviewerMembershipId")
+                        .HasForeignKey("LedgerId", "ApplicantMembershipId")
+                        .HasPrincipalKey("LedgerId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ExpenseSplit.Domain.Expenses.ExpenseEntry", null)
+                        .WithMany()
+                        .HasForeignKey("LedgerId", "EntryId")
+                        .HasPrincipalKey("LedgerId", "Id")
                         .OnDelete(DeleteBehavior.Cascade);
 
                     b.HasOne("ExpenseSplit.Domain.Ledgers.LedgerMembership", null)
                         .WithMany()
-                        .HasForeignKey("TargetMembershipId")
+                        .HasForeignKey("LedgerId", "ReviewerMembershipId")
+                        .HasPrincipalKey("LedgerId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("ExpenseSplit.Domain.Ledgers.LedgerMembership", null)
+                        .WithMany()
+                        .HasForeignKey("LedgerId", "TargetMembershipId")
+                        .HasPrincipalKey("LedgerId", "Id")
                         .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("ExpenseSplit.Domain.Expenses.ChangeRecord", b =>
                 {
-                    b.HasOne("ExpenseSplit.Domain.Expenses.ExpenseEntry", null)
-                        .WithMany()
-                        .HasForeignKey("EntryId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
                     b.HasOne("ExpenseSplit.Domain.Identity.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("OperatorUserId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ExpenseSplit.Domain.Expenses.ExpenseEntry", null)
+                        .WithMany()
+                        .HasForeignKey("LedgerId", "EntryId")
+                        .HasPrincipalKey("LedgerId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
@@ -1309,26 +1459,29 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
 
                     b.HasOne("ExpenseSplit.Domain.Expenses.ExpenseEntry", null)
                         .WithMany()
-                        .HasForeignKey("TargetEntryId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                        .HasForeignKey("LedgerId", "TargetEntryId")
+                        .HasPrincipalKey("LedgerId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("ExpenseSplit.Domain.Expenses.ExpenseEntry", b =>
                 {
-                    b.HasOne("ExpenseSplit.Domain.Expenses.ExpenseEntry", null)
-                        .WithMany()
-                        .HasForeignKey("CorrectionOfEntryId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
-                    b.HasOne("ExpenseSplit.Domain.Ledgers.LedgerMembership", null)
-                        .WithMany()
-                        .HasForeignKey("CreatorMembershipId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
                     b.HasOne("ExpenseSplit.Domain.Ledgers.Ledger", null)
                         .WithMany()
                         .HasForeignKey("LedgerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ExpenseSplit.Domain.Expenses.ExpenseEntry", null)
+                        .WithMany()
+                        .HasForeignKey("LedgerId", "CorrectionOfEntryId")
+                        .HasPrincipalKey("LedgerId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("ExpenseSplit.Domain.Ledgers.LedgerMembership", null)
+                        .WithMany()
+                        .HasForeignKey("LedgerId", "CreatorMembershipId")
+                        .HasPrincipalKey("LedgerId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -1337,13 +1490,15 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 {
                     b.HasOne("ExpenseSplit.Domain.Expenses.ExpenseEntry", null)
                         .WithMany()
-                        .HasForeignKey("EntryId")
+                        .HasForeignKey("LedgerId", "EntryId")
+                        .HasPrincipalKey("LedgerId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("ExpenseSplit.Domain.Ledgers.LedgerMembership", null)
                         .WithMany()
-                        .HasForeignKey("PayerMembershipId")
+                        .HasForeignKey("LedgerId", "PayerMembershipId")
+                        .HasPrincipalKey("LedgerId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -1352,7 +1507,8 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 {
                     b.HasOne("ExpenseSplit.Domain.Expenses.ExpenseEntry", null)
                         .WithMany()
-                        .HasForeignKey("EntryId")
+                        .HasForeignKey("LedgerId", "EntryId")
+                        .HasPrincipalKey("LedgerId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -1376,13 +1532,15 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 {
                     b.HasOne("ExpenseSplit.Domain.Ledgers.LedgerMembership", null)
                         .WithMany()
-                        .HasForeignKey("MembershipId")
+                        .HasForeignKey("LedgerId", "MembershipId")
+                        .HasPrincipalKey("LedgerId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("ExpenseSplit.Domain.Expenses.ExpenseSplitPlan", null)
                         .WithMany()
-                        .HasForeignKey("SplitPlanId")
+                        .HasForeignKey("LedgerId", "SplitPlanId")
+                        .HasPrincipalKey("LedgerId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -1483,10 +1641,26 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("ExpenseSplit.Domain.Ledgers.LedgerInvitation", b =>
                 {
+                    b.HasOne("ExpenseSplit.Domain.Ledgers.Ledger", null)
+                        .WithMany()
+                        .HasForeignKey("LedgerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("ExpenseSplit.Domain.Ledgers.LedgerMembership", null)
                         .WithMany()
-                        .HasForeignKey("InvitedByMembershipId")
+                        .HasForeignKey("LedgerId", "InvitedByMembershipId")
+                        .HasPrincipalKey("LedgerId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ExpenseSplit.Domain.Ledgers.LedgerLifecycleHold", b =>
+                {
+                    b.HasOne("ExpenseSplit.Domain.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("ExpenseSplit.Domain.Ledgers.Ledger", null)
@@ -1494,6 +1668,11 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                         .HasForeignKey("LedgerId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("ExpenseSplit.Domain.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("ReleasedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("ExpenseSplit.Domain.Ledgers.LedgerMembership", b =>
@@ -1511,32 +1690,58 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ExpenseSplit.Domain.Ledgers.LedgerOwnershipTransfer", b =>
+                {
+                    b.HasOne("ExpenseSplit.Domain.Ledgers.Ledger", null)
+                        .WithMany()
+                        .HasForeignKey("LedgerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ExpenseSplit.Domain.Ledgers.LedgerMembership", null)
+                        .WithMany()
+                        .HasForeignKey("LedgerId", "FromMembershipId")
+                        .HasPrincipalKey("LedgerId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ExpenseSplit.Domain.Ledgers.LedgerMembership", null)
+                        .WithMany()
+                        .HasForeignKey("LedgerId", "ToMembershipId")
+                        .HasPrincipalKey("LedgerId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ExpenseSplit.Domain.Settlements.SettlementLine", b =>
                 {
                     b.HasOne("ExpenseSplit.Domain.Ledgers.LedgerMembership", null)
                         .WithMany()
-                        .HasForeignKey("MembershipId")
+                        .HasForeignKey("LedgerId", "MembershipId")
+                        .HasPrincipalKey("LedgerId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("ExpenseSplit.Domain.Settlements.SettlementReport", null)
                         .WithMany()
-                        .HasForeignKey("ReportId")
+                        .HasForeignKey("LedgerId", "ReportId")
+                        .HasPrincipalKey("LedgerId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
             modelBuilder.Entity("ExpenseSplit.Domain.Settlements.SettlementReport", b =>
                 {
-                    b.HasOne("ExpenseSplit.Domain.Ledgers.LedgerMembership", null)
-                        .WithMany()
-                        .HasForeignKey("GeneratedByMembershipId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
                     b.HasOne("ExpenseSplit.Domain.Ledgers.Ledger", null)
                         .WithMany()
                         .HasForeignKey("LedgerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ExpenseSplit.Domain.Ledgers.LedgerMembership", null)
+                        .WithMany()
+                        .HasForeignKey("LedgerId", "GeneratedByMembershipId")
+                        .HasPrincipalKey("LedgerId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -1545,13 +1750,15 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 {
                     b.HasOne("ExpenseSplit.Domain.Expenses.ExpenseEntry", null)
                         .WithMany()
-                        .HasForeignKey("EntryId")
+                        .HasForeignKey("LedgerId", "EntryId")
+                        .HasPrincipalKey("LedgerId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("ExpenseSplit.Domain.Settlements.SettlementReport", null)
                         .WithMany()
-                        .HasForeignKey("ReportId")
+                        .HasForeignKey("LedgerId", "ReportId")
+                        .HasPrincipalKey("LedgerId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -1560,19 +1767,22 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 {
                     b.HasOne("ExpenseSplit.Domain.Ledgers.LedgerMembership", null)
                         .WithMany()
-                        .HasForeignKey("CreditorMembershipId")
+                        .HasForeignKey("LedgerId", "CreditorMembershipId")
+                        .HasPrincipalKey("LedgerId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("ExpenseSplit.Domain.Ledgers.LedgerMembership", null)
                         .WithMany()
-                        .HasForeignKey("DebtorMembershipId")
+                        .HasForeignKey("LedgerId", "DebtorMembershipId")
+                        .HasPrincipalKey("LedgerId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("ExpenseSplit.Domain.Settlements.SettlementReport", null)
                         .WithMany()
-                        .HasForeignKey("ReportId")
+                        .HasForeignKey("LedgerId", "ReportId")
+                        .HasPrincipalKey("LedgerId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

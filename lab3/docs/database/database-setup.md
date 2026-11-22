@@ -71,7 +71,7 @@ The generated script is not idempotent. Run it once against a new database, or p
 
 ## Verify
 
-After applying all migrations, `__EFMigrationsHistory` should contain the initial schema, `RemoveSettlementTransferStatus`, `AddSettlementReportEntry`, `MergeMembershipPeriodIntoLedgerMembership`, `AddLedgerLifecycleControls`, and `AddLedgerScopedCompositeForeignKeys`. The database should contain 26 application tables. `ledger_memberships` represents one join tenure and allows only one Active membership per ledger and user. Lifecycle holds and ownership transfers are persisted in their own tables. All ledger-scoped child tables use `(LedgerId, business ID)` composite foreign keys to prevent cross-ledger references.
+After applying migrations, `__EFMigrationsHistory` should contain only `InitialMySqlSchema`. The database should contain 26 application tables. `ledger_memberships` represents one join tenure and allows only one Active membership per ledger and user. Lifecycle holds and ownership transfers are persisted in their own tables. All ledger-scoped child tables use `(LedgerId, business ID)` composite foreign keys to prevent cross-ledger references.
 
 ## Run MySQL Constraint Tests
 

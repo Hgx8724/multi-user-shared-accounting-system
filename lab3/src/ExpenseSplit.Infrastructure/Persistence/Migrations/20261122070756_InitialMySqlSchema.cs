@@ -322,6 +322,50 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 .Annotation("MySQL:Charset", "utf8mb4");
 
             migrationBuilder.CreateTable(
+                name: "ledger_lifecycle_holds",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "char(36)", nullable: false),
+                    LedgerId = table.Column<Guid>(type: "char(36)", nullable: false),
+                    HoldType = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: false),
+                    Status = table.Column<string>(type: "varchar(16)", maxLength: 16, nullable: false),
+                    Reason = table.Column<string>(type: "varchar(500)", maxLength: 500, nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "datetime(6)", nullable: false),
+                    ExpiresAtUtc = table.Column<DateTime>(type: "datetime(6)", nullable: true),
+                    ReleasedAtUtc = table.Column<DateTime>(type: "datetime(6)", nullable: true),
+                    CreatedByUserId = table.Column<Guid>(type: "char(36)", nullable: false),
+                    ReleasedByUserId = table.Column<Guid>(type: "char(36)", nullable: true),
+                    Version = table.Column<long>(type: "bigint", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_ledger_lifecycle_holds", x => x.Id);
+                    table.CheckConstraint("CK_ledger_lifecycle_holds_active_release", "`Status` <> 'Active' OR (`ReleasedAtUtc` IS NULL AND `ReleasedByUserId` IS NULL)");
+                    table.CheckConstraint("CK_ledger_lifecycle_holds_expiry_order", "`ExpiresAtUtc` IS NULL OR `ExpiresAtUtc` > `CreatedAtUtc`");
+                    table.CheckConstraint("CK_ledger_lifecycle_holds_release_order", "`ReleasedAtUtc` IS NULL OR `ReleasedAtUtc` >= `CreatedAtUtc`");
+                    table.CheckConstraint("CK_ledger_lifecycle_holds_released_fields", "`Status` <> 'Released' OR (`ReleasedAtUtc` IS NOT NULL AND `ReleasedByUserId` IS NOT NULL)");
+                    table.ForeignKey(
+                        name: "FK_ledger_lifecycle_holds_ledgers_LedgerId",
+                        column: x => x.LedgerId,
+                        principalTable: "ledgers",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Cascade);
+                    table.ForeignKey(
+                        name: "FK_ledger_lifecycle_holds_user_accounts_CreatedByUserId",
+                        column: x => x.CreatedByUserId,
+                        principalTable: "user_accounts",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_ledger_lifecycle_holds_user_accounts_ReleasedByUserId",
+                        column: x => x.ReleasedByUserId,
+                        principalTable: "user_accounts",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                })
+                .Annotation("MySQL:Charset", "utf8mb4");
+
+            migrationBuilder.CreateTable(
                 name: "ledger_memberships",
                 columns: table => new
                 {
@@ -329,13 +373,21 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                     LedgerId = table.Column<Guid>(type: "char(36)", nullable: false),
                     UserId = table.Column<Guid>(type: "char(36)", nullable: false),
                     Status = table.Column<string>(type: "varchar(16)", maxLength: 16, nullable: false),
+                    Role = table.Column<string>(type: "varchar(16)", maxLength: 16, nullable: false),
                     Remark = table.Column<string>(type: "varchar(500)", maxLength: 500, nullable: true),
+                    JoinedAtUtc = table.Column<DateTime>(type: "datetime(6)", nullable: false),
+                    LeftAtUtc = table.Column<DateTime>(type: "datetime(6)", nullable: true),
                     CreatedAtUtc = table.Column<DateTime>(type: "datetime(6)", nullable: false),
-                    UpdatedAtUtc = table.Column<DateTime>(type: "datetime(6)", nullable: false)
+                    UpdatedAtUtc = table.Column<DateTime>(type: "datetime(6)", nullable: false),
+                    ActiveUserId = table.Column<Guid>(type: "char(36)", nullable: true, computedColumnSql: "CASE WHEN `Status` = 'Active' THEN `UserId` ELSE NULL END", stored: true)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_ledger_memberships", x => x.Id);
+                    table.UniqueConstraint("AK_ledger_memberships_LedgerId_Id", x => new { x.LedgerId, x.Id });
+                    table.CheckConstraint("CK_ledger_memberships_active_period", "`Status` <> 'Active' OR `LeftAtUtc` IS NULL");
+                    table.CheckConstraint("CK_ledger_memberships_inactive_period", "`Status` <> 'Inactive' OR `LeftAtUtc` IS NOT NULL");
+                    table.CheckConstraint("CK_ledger_memberships_period_order", "`LeftAtUtc` IS NULL OR `LeftAtUtc` >= `JoinedAtUtc`");
                     table.ForeignKey(
                         name: "FK_ledger_memberships_ledgers_LedgerId",
                         column: x => x.LedgerId,
@@ -344,6 +396,35 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                         onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
                         name: "FK_ledger_memberships_user_accounts_UserId",
+                        column: x => x.UserId,
+                        principalTable: "user_accounts",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                })
+                .Annotation("MySQL:Charset", "utf8mb4");
+
+            migrationBuilder.CreateTable(
+                name: "rounding_allocation_states",
+                columns: table => new
+                {
+                    LedgerId = table.Column<Guid>(type: "char(36)", nullable: false),
+                    UserId = table.Column<Guid>(type: "char(36)", nullable: false),
+                    Numerator = table.Column<string>(type: "longtext", nullable: false),
+                    Denominator = table.Column<string>(type: "longtext", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "datetime(6)", nullable: false),
+                    Version = table.Column<long>(type: "bigint", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_rounding_allocation_states", x => new { x.LedgerId, x.UserId });
+                    table.ForeignKey(
+                        name: "FK_rounding_allocation_states_ledgers_LedgerId",
+                        column: x => x.LedgerId,
+                        principalTable: "ledgers",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Cascade);
+                    table.ForeignKey(
+                        name: "FK_rounding_allocation_states_user_accounts_UserId",
                         column: x => x.UserId,
                         principalTable: "user_accounts",
                         principalColumn: "Id",
@@ -372,18 +453,19 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_expense_entries", x => x.Id);
+                    table.UniqueConstraint("AK_expense_entries_LedgerId_Id", x => new { x.LedgerId, x.Id });
                     table.CheckConstraint("CK_expense_entries_amount_min", "`Amount` >= 0.01");
                     table.ForeignKey(
-                        name: "FK_expense_entries_expense_entries_CorrectionOfEntryId",
-                        column: x => x.CorrectionOfEntryId,
+                        name: "FK_expense_entries_expense_entries_LedgerId_CorrectionOfEntryId",
+                        columns: x => new { x.LedgerId, x.CorrectionOfEntryId },
                         principalTable: "expense_entries",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.SetNull);
+                        principalColumns: new[] { "LedgerId", "Id" },
+                        onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
-                        name: "FK_expense_entries_ledger_memberships_CreatorMembershipId",
-                        column: x => x.CreatorMembershipId,
+                        name: "FK_expense_entries_ledger_memberships_LedgerId_CreatorMembershi~",
+                        columns: x => new { x.LedgerId, x.CreatorMembershipId },
                         principalTable: "ledger_memberships",
-                        principalColumn: "Id",
+                        principalColumns: new[] { "LedgerId", "Id" },
                         onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
                         name: "FK_expense_entries_ledgers_LedgerId",
@@ -412,10 +494,10 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 {
                     table.PrimaryKey("PK_ledger_invitations", x => x.Id);
                     table.ForeignKey(
-                        name: "FK_ledger_invitations_ledger_memberships_InvitedByMembershipId",
-                        column: x => x.InvitedByMembershipId,
+                        name: "FK_ledger_invitations_ledger_memberships_LedgerId_InvitedByMemb~",
+                        columns: x => new { x.LedgerId, x.InvitedByMembershipId },
                         principalTable: "ledger_memberships",
-                        principalColumn: "Id",
+                        principalColumns: new[] { "LedgerId", "Id" },
                         onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
                         name: "FK_ledger_invitations_ledgers_LedgerId",
@@ -427,51 +509,40 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 .Annotation("MySQL:Charset", "utf8mb4");
 
             migrationBuilder.CreateTable(
-                name: "membership_periods",
+                name: "ledger_ownership_transfers",
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "char(36)", nullable: false),
-                    MembershipId = table.Column<Guid>(type: "char(36)", nullable: false),
-                    Role = table.Column<string>(type: "varchar(16)", maxLength: 16, nullable: false),
-                    JoinedAtUtc = table.Column<DateTime>(type: "datetime(6)", nullable: false),
-                    LeftAtUtc = table.Column<DateTime>(type: "datetime(6)", nullable: true),
-                    Status = table.Column<string>(type: "varchar(16)", maxLength: 16, nullable: false),
-                    ActiveMembershipId = table.Column<Guid>(type: "char(36)", nullable: true, computedColumnSql: "CASE WHEN `Status` = 'Active' THEN `MembershipId` ELSE NULL END", stored: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_membership_periods", x => x.Id);
-                    table.ForeignKey(
-                        name: "FK_membership_periods_ledger_memberships_MembershipId",
-                        column: x => x.MembershipId,
-                        principalTable: "ledger_memberships",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
-                })
-                .Annotation("MySQL:Charset", "utf8mb4");
-
-            migrationBuilder.CreateTable(
-                name: "rounding_allocation_states",
-                columns: table => new
-                {
                     LedgerId = table.Column<Guid>(type: "char(36)", nullable: false),
-                    MembershipId = table.Column<Guid>(type: "char(36)", nullable: false),
-                    Numerator = table.Column<string>(type: "longtext", nullable: false),
-                    Denominator = table.Column<string>(type: "longtext", nullable: false),
-                    UpdatedAtUtc = table.Column<DateTime>(type: "datetime(6)", nullable: false),
-                    Version = table.Column<long>(type: "bigint", nullable: false)
+                    FromMembershipId = table.Column<Guid>(type: "char(36)", nullable: false),
+                    ToMembershipId = table.Column<Guid>(type: "char(36)", nullable: false),
+                    Status = table.Column<string>(type: "varchar(16)", maxLength: 16, nullable: false),
+                    RequestedAtUtc = table.Column<DateTime>(type: "datetime(6)", nullable: false),
+                    ExpiresAtUtc = table.Column<DateTime>(type: "datetime(6)", nullable: false),
+                    ResolvedAtUtc = table.Column<DateTime>(type: "datetime(6)", nullable: true),
+                    Version = table.Column<long>(type: "bigint", nullable: false),
+                    PendingLedgerId = table.Column<Guid>(type: "char(36)", nullable: true, computedColumnSql: "CASE WHEN `Status` = 'Pending' THEN `LedgerId` ELSE NULL END", stored: true)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_rounding_allocation_states", x => new { x.LedgerId, x.MembershipId });
+                    table.PrimaryKey("PK_ledger_ownership_transfers", x => x.Id);
+                    table.CheckConstraint("CK_ledger_ownership_transfers_distinct_members", "`FromMembershipId` <> `ToMembershipId`");
+                    table.CheckConstraint("CK_ledger_ownership_transfers_expiry_order", "`ExpiresAtUtc` > `RequestedAtUtc`");
+                    table.CheckConstraint("CK_ledger_ownership_transfers_resolved_state", "(`Status` = 'Pending' AND `ResolvedAtUtc` IS NULL) OR (`Status` <> 'Pending' AND `ResolvedAtUtc` IS NOT NULL)");
                     table.ForeignKey(
-                        name: "FK_rounding_allocation_states_ledger_memberships_MembershipId",
-                        column: x => x.MembershipId,
+                        name: "FK_ledger_ownership_transfers_ledger_memberships_LedgerId_FromM~",
+                        columns: x => new { x.LedgerId, x.FromMembershipId },
                         principalTable: "ledger_memberships",
-                        principalColumn: "Id",
+                        principalColumns: new[] { "LedgerId", "Id" },
                         onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
-                        name: "FK_rounding_allocation_states_ledgers_LedgerId",
+                        name: "FK_ledger_ownership_transfers_ledger_memberships_LedgerId_ToMem~",
+                        columns: x => new { x.LedgerId, x.ToMembershipId },
+                        principalTable: "ledger_memberships",
+                        principalColumns: new[] { "LedgerId", "Id" },
+                        onDelete: ReferentialAction.Cascade);
+                    table.ForeignKey(
+                        name: "FK_ledger_ownership_transfers_ledgers_LedgerId",
                         column: x => x.LedgerId,
                         principalTable: "ledgers",
                         principalColumn: "Id",
@@ -494,11 +565,12 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_settlement_reports", x => x.Id);
+                    table.UniqueConstraint("AK_settlement_reports_LedgerId_Id", x => new { x.LedgerId, x.Id });
                     table.ForeignKey(
-                        name: "FK_settlement_reports_ledger_memberships_GeneratedByMembershipId",
-                        column: x => x.GeneratedByMembershipId,
+                        name: "FK_settlement_reports_ledger_memberships_LedgerId_GeneratedByMe~",
+                        columns: x => new { x.LedgerId, x.GeneratedByMembershipId },
                         principalTable: "ledger_memberships",
-                        principalColumn: "Id",
+                        principalColumns: new[] { "LedgerId", "Id" },
                         onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
                         name: "FK_settlement_reports_ledgers_LedgerId",
@@ -534,28 +606,28 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                     table.PrimaryKey("PK_approval_requests", x => x.Id);
                     table.CheckConstraint("CK_approval_requests_target", "(`RequestType` = 'ChangeMemberRemark' AND `EntryId` IS NULL AND `TargetMembershipId` IS NOT NULL) OR (`RequestType` IN ('CreateEntry', 'UpdateEntry') AND `EntryId` IS NOT NULL AND `TargetMembershipId` IS NULL)");
                     table.ForeignKey(
-                        name: "FK_approval_requests_expense_entries_EntryId",
-                        column: x => x.EntryId,
+                        name: "FK_approval_requests_expense_entries_LedgerId_EntryId",
+                        columns: x => new { x.LedgerId, x.EntryId },
                         principalTable: "expense_entries",
-                        principalColumn: "Id",
+                        principalColumns: new[] { "LedgerId", "Id" },
                         onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
-                        name: "FK_approval_requests_ledger_memberships_ApplicantMembershipId",
-                        column: x => x.ApplicantMembershipId,
+                        name: "FK_approval_requests_ledger_memberships_LedgerId_ApplicantMembe~",
+                        columns: x => new { x.LedgerId, x.ApplicantMembershipId },
                         principalTable: "ledger_memberships",
-                        principalColumn: "Id",
+                        principalColumns: new[] { "LedgerId", "Id" },
                         onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
-                        name: "FK_approval_requests_ledger_memberships_ReviewerMembershipId",
-                        column: x => x.ReviewerMembershipId,
+                        name: "FK_approval_requests_ledger_memberships_LedgerId_ReviewerMember~",
+                        columns: x => new { x.LedgerId, x.ReviewerMembershipId },
                         principalTable: "ledger_memberships",
-                        principalColumn: "Id",
+                        principalColumns: new[] { "LedgerId", "Id" },
                         onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
-                        name: "FK_approval_requests_ledger_memberships_TargetMembershipId",
-                        column: x => x.TargetMembershipId,
+                        name: "FK_approval_requests_ledger_memberships_LedgerId_TargetMembersh~",
+                        columns: x => new { x.LedgerId, x.TargetMembershipId },
                         principalTable: "ledger_memberships",
-                        principalColumn: "Id",
+                        principalColumns: new[] { "LedgerId", "Id" },
                         onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
                         name: "FK_approval_requests_ledgers_LedgerId",
@@ -571,6 +643,7 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "char(36)", nullable: false),
+                    LedgerId = table.Column<Guid>(type: "char(36)", nullable: false),
                     EntryId = table.Column<Guid>(type: "char(36)", nullable: false),
                     ChangeNo = table.Column<long>(type: "bigint", nullable: false),
                     OperatorUserId = table.Column<Guid>(type: "char(36)", nullable: false),
@@ -582,10 +655,10 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 {
                     table.PrimaryKey("PK_change_records", x => x.Id);
                     table.ForeignKey(
-                        name: "FK_change_records_expense_entries_EntryId",
-                        column: x => x.EntryId,
+                        name: "FK_change_records_expense_entries_LedgerId_EntryId",
+                        columns: x => new { x.LedgerId, x.EntryId },
                         principalTable: "expense_entries",
-                        principalColumn: "Id",
+                        principalColumns: new[] { "LedgerId", "Id" },
                         onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
                         name: "FK_change_records_user_accounts_OperatorUserId",
@@ -615,11 +688,11 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 {
                     table.PrimaryKey("PK_exemption_rules", x => x.Id);
                     table.ForeignKey(
-                        name: "FK_exemption_rules_expense_entries_TargetEntryId",
-                        column: x => x.TargetEntryId,
+                        name: "FK_exemption_rules_expense_entries_LedgerId_TargetEntryId",
+                        columns: x => new { x.LedgerId, x.TargetEntryId },
                         principalTable: "expense_entries",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.SetNull);
+                        principalColumns: new[] { "LedgerId", "Id" },
+                        onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
                         name: "FK_exemption_rules_ledgers_LedgerId",
                         column: x => x.LedgerId,
@@ -640,6 +713,7 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "char(36)", nullable: false),
+                    LedgerId = table.Column<Guid>(type: "char(36)", nullable: false),
                     EntryId = table.Column<Guid>(type: "char(36)", nullable: false),
                     PayerMembershipId = table.Column<Guid>(type: "char(36)", nullable: false),
                     Amount = table.Column<decimal>(type: "decimal(20,2)", precision: 20, scale: 2, nullable: false),
@@ -650,16 +724,16 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                     table.PrimaryKey("PK_expense_payments", x => x.Id);
                     table.CheckConstraint("CK_expense_payments_amount_positive", "`Amount` > 0");
                     table.ForeignKey(
-                        name: "FK_expense_payments_expense_entries_EntryId",
-                        column: x => x.EntryId,
+                        name: "FK_expense_payments_expense_entries_LedgerId_EntryId",
+                        columns: x => new { x.LedgerId, x.EntryId },
                         principalTable: "expense_entries",
-                        principalColumn: "Id",
+                        principalColumns: new[] { "LedgerId", "Id" },
                         onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
-                        name: "FK_expense_payments_ledger_memberships_PayerMembershipId",
-                        column: x => x.PayerMembershipId,
+                        name: "FK_expense_payments_ledger_memberships_LedgerId_PayerMembership~",
+                        columns: x => new { x.LedgerId, x.PayerMembershipId },
                         principalTable: "ledger_memberships",
-                        principalColumn: "Id",
+                        principalColumns: new[] { "LedgerId", "Id" },
                         onDelete: ReferentialAction.Cascade);
                 })
                 .Annotation("MySQL:Charset", "utf8mb4");
@@ -669,6 +743,7 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "char(36)", nullable: false),
+                    LedgerId = table.Column<Guid>(type: "char(36)", nullable: false),
                     EntryId = table.Column<Guid>(type: "char(36)", nullable: false),
                     StrategyType = table.Column<string>(type: "varchar(16)", maxLength: 16, nullable: false),
                     ParticipantCount = table.Column<int>(type: "int", nullable: false),
@@ -680,12 +755,13 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_expense_split_plans", x => x.Id);
+                    table.UniqueConstraint("AK_expense_split_plans_LedgerId_Id", x => new { x.LedgerId, x.Id });
                     table.CheckConstraint("CK_expense_split_plans_participants", "`ParticipantCount` > 0");
                     table.ForeignKey(
-                        name: "FK_expense_split_plans_expense_entries_EntryId",
-                        column: x => x.EntryId,
+                        name: "FK_expense_split_plans_expense_entries_LedgerId_EntryId",
+                        columns: x => new { x.LedgerId, x.EntryId },
                         principalTable: "expense_entries",
-                        principalColumn: "Id",
+                        principalColumns: new[] { "LedgerId", "Id" },
                         onDelete: ReferentialAction.Cascade);
                 })
                 .Annotation("MySQL:Charset", "utf8mb4");
@@ -707,11 +783,11 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 {
                     table.PrimaryKey("PK_notifications", x => x.Id);
                     table.ForeignKey(
-                        name: "FK_notifications_expense_entries_EntryId",
-                        column: x => x.EntryId,
+                        name: "FK_notifications_expense_entries_LedgerId_EntryId",
+                        columns: x => new { x.LedgerId, x.EntryId },
                         principalTable: "expense_entries",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.SetNull);
+                        principalColumns: new[] { "LedgerId", "Id" },
+                        onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
                         name: "FK_notifications_ledgers_LedgerId",
                         column: x => x.LedgerId,
@@ -732,6 +808,7 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "char(36)", nullable: false),
+                    LedgerId = table.Column<Guid>(type: "char(36)", nullable: false),
                     ReportId = table.Column<Guid>(type: "char(36)", nullable: false),
                     MembershipId = table.Column<Guid>(type: "char(36)", nullable: false),
                     DisplayName = table.Column<string>(type: "varchar(100)", maxLength: 100, nullable: false),
@@ -743,16 +820,47 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 {
                     table.PrimaryKey("PK_settlement_lines", x => x.Id);
                     table.ForeignKey(
-                        name: "FK_settlement_lines_ledger_memberships_MembershipId",
-                        column: x => x.MembershipId,
+                        name: "FK_settlement_lines_ledger_memberships_LedgerId_MembershipId",
+                        columns: x => new { x.LedgerId, x.MembershipId },
                         principalTable: "ledger_memberships",
-                        principalColumn: "Id",
+                        principalColumns: new[] { "LedgerId", "Id" },
                         onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
-                        name: "FK_settlement_lines_settlement_reports_ReportId",
-                        column: x => x.ReportId,
+                        name: "FK_settlement_lines_settlement_reports_LedgerId_ReportId",
+                        columns: x => new { x.LedgerId, x.ReportId },
                         principalTable: "settlement_reports",
-                        principalColumn: "Id",
+                        principalColumns: new[] { "LedgerId", "Id" },
+                        onDelete: ReferentialAction.Cascade);
+                })
+                .Annotation("MySQL:Charset", "utf8mb4");
+
+            migrationBuilder.CreateTable(
+                name: "settlement_report_entries",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "char(36)", nullable: false),
+                    LedgerId = table.Column<Guid>(type: "char(36)", nullable: false),
+                    ReportId = table.Column<Guid>(type: "char(36)", nullable: false),
+                    EntryId = table.Column<Guid>(type: "char(36)", nullable: false),
+                    AmountCents = table.Column<long>(type: "bigint", nullable: false),
+                    EntryVersionAtSettlement = table.Column<long>(type: "bigint", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_settlement_report_entries", x => x.Id);
+                    table.CheckConstraint("CK_settlement_report_entries_amount_positive", "`AmountCents` > 0");
+                    table.CheckConstraint("CK_settlement_report_entries_version_nonnegative", "`EntryVersionAtSettlement` >= 0");
+                    table.ForeignKey(
+                        name: "FK_settlement_report_entries_expense_entries_LedgerId_EntryId",
+                        columns: x => new { x.LedgerId, x.EntryId },
+                        principalTable: "expense_entries",
+                        principalColumns: new[] { "LedgerId", "Id" },
+                        onDelete: ReferentialAction.Cascade);
+                    table.ForeignKey(
+                        name: "FK_settlement_report_entries_settlement_reports_LedgerId_Report~",
+                        columns: x => new { x.LedgerId, x.ReportId },
+                        principalTable: "settlement_reports",
+                        principalColumns: new[] { "LedgerId", "Id" },
                         onDelete: ReferentialAction.Cascade);
                 })
                 .Annotation("MySQL:Charset", "utf8mb4");
@@ -762,11 +870,11 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "char(36)", nullable: false),
+                    LedgerId = table.Column<Guid>(type: "char(36)", nullable: false),
                     ReportId = table.Column<Guid>(type: "char(36)", nullable: false),
                     DebtorMembershipId = table.Column<Guid>(type: "char(36)", nullable: false),
                     CreditorMembershipId = table.Column<Guid>(type: "char(36)", nullable: false),
                     AmountCents = table.Column<long>(type: "bigint", nullable: false),
-                    Status = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: false),
                     Currency = table.Column<string>(type: "char(3)", fixedLength: true, maxLength: 3, nullable: false),
                     CreatedAtUtc = table.Column<DateTime>(type: "datetime(6)", nullable: false)
                 },
@@ -775,22 +883,22 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                     table.PrimaryKey("PK_settlement_transfers", x => x.Id);
                     table.CheckConstraint("CK_settlement_transfers_amount_positive", "`AmountCents` > 0");
                     table.ForeignKey(
-                        name: "FK_settlement_transfers_ledger_memberships_CreditorMembershipId",
-                        column: x => x.CreditorMembershipId,
+                        name: "FK_settlement_transfers_ledger_memberships_LedgerId_CreditorMem~",
+                        columns: x => new { x.LedgerId, x.CreditorMembershipId },
                         principalTable: "ledger_memberships",
-                        principalColumn: "Id",
+                        principalColumns: new[] { "LedgerId", "Id" },
                         onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
-                        name: "FK_settlement_transfers_ledger_memberships_DebtorMembershipId",
-                        column: x => x.DebtorMembershipId,
+                        name: "FK_settlement_transfers_ledger_memberships_LedgerId_DebtorMembe~",
+                        columns: x => new { x.LedgerId, x.DebtorMembershipId },
                         principalTable: "ledger_memberships",
-                        principalColumn: "Id",
+                        principalColumns: new[] { "LedgerId", "Id" },
                         onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
-                        name: "FK_settlement_transfers_settlement_reports_ReportId",
-                        column: x => x.ReportId,
+                        name: "FK_settlement_transfers_settlement_reports_LedgerId_ReportId",
+                        columns: x => new { x.LedgerId, x.ReportId },
                         principalTable: "settlement_reports",
-                        principalColumn: "Id",
+                        principalColumns: new[] { "LedgerId", "Id" },
                         onDelete: ReferentialAction.Cascade);
                 })
                 .Annotation("MySQL:Charset", "utf8mb4");
@@ -800,6 +908,7 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "char(36)", nullable: false),
+                    LedgerId = table.Column<Guid>(type: "char(36)", nullable: false),
                     SplitPlanId = table.Column<Guid>(type: "char(36)", nullable: false),
                     MembershipId = table.Column<Guid>(type: "char(36)", nullable: false),
                     AmountCents = table.Column<long>(type: "bigint", nullable: false),
@@ -810,16 +919,16 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                     table.PrimaryKey("PK_split_shares", x => x.Id);
                     table.CheckConstraint("CK_split_shares_amount_nonnegative", "`AmountCents` >= 0");
                     table.ForeignKey(
-                        name: "FK_split_shares_expense_split_plans_SplitPlanId",
-                        column: x => x.SplitPlanId,
+                        name: "FK_split_shares_expense_split_plans_LedgerId_SplitPlanId",
+                        columns: x => new { x.LedgerId, x.SplitPlanId },
                         principalTable: "expense_split_plans",
-                        principalColumn: "Id",
+                        principalColumns: new[] { "LedgerId", "Id" },
                         onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
-                        name: "FK_split_shares_ledger_memberships_MembershipId",
-                        column: x => x.MembershipId,
+                        name: "FK_split_shares_ledger_memberships_LedgerId_MembershipId",
+                        columns: x => new { x.LedgerId, x.MembershipId },
                         principalTable: "ledger_memberships",
-                        principalColumn: "Id",
+                        principalColumns: new[] { "LedgerId", "Id" },
                         onDelete: ReferentialAction.Cascade);
                 })
                 .Annotation("MySQL:Charset", "utf8mb4");
@@ -835,14 +944,19 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 columns: new[] { "UserId", "OccurredAtUtc" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_approval_requests_ApplicantMembershipId",
+                name: "IX_approval_requests_LedgerId_ApplicantMembershipId",
                 table: "approval_requests",
-                column: "ApplicantMembershipId");
+                columns: new[] { "LedgerId", "ApplicantMembershipId" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_approval_requests_EntryId_Status",
+                name: "IX_approval_requests_LedgerId_EntryId_Status",
                 table: "approval_requests",
-                columns: new[] { "EntryId", "Status" });
+                columns: new[] { "LedgerId", "EntryId", "Status" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_approval_requests_LedgerId_ReviewerMembershipId",
+                table: "approval_requests",
+                columns: new[] { "LedgerId", "ReviewerMembershipId" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_approval_requests_LedgerId_Status",
@@ -850,14 +964,9 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 columns: new[] { "LedgerId", "Status" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_approval_requests_ReviewerMembershipId",
+                name: "IX_approval_requests_LedgerId_TargetMembershipId_Status",
                 table: "approval_requests",
-                column: "ReviewerMembershipId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_approval_requests_TargetMembershipId_Status",
-                table: "approval_requests",
-                columns: new[] { "TargetMembershipId", "Status" });
+                columns: new[] { "LedgerId", "TargetMembershipId", "Status" });
 
             migrationBuilder.CreateIndex(
                 name: "UX_approval_requests_pending_entry",
@@ -944,9 +1053,9 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 columns: new[] { "UserId", "ExpiresAtUtc" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_change_records_EntryId_ChangeNo",
+                name: "IX_change_records_LedgerId_EntryId_ChangeNo",
                 table: "change_records",
-                columns: new[] { "EntryId", "ChangeNo" },
+                columns: new[] { "LedgerId", "EntryId", "ChangeNo" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
@@ -965,19 +1074,19 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 columns: new[] { "LedgerId", "Enabled" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_exemption_rules_TargetEntryId_TargetAction",
+                name: "IX_exemption_rules_LedgerId_TargetEntryId_TargetAction",
                 table: "exemption_rules",
-                columns: new[] { "TargetEntryId", "TargetAction" });
+                columns: new[] { "LedgerId", "TargetEntryId", "TargetAction" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_expense_entries_CorrectionOfEntryId",
+                name: "IX_expense_entries_LedgerId_CorrectionOfEntryId",
                 table: "expense_entries",
-                column: "CorrectionOfEntryId");
+                columns: new[] { "LedgerId", "CorrectionOfEntryId" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_expense_entries_CreatorMembershipId",
+                name: "IX_expense_entries_LedgerId_CreatorMembershipId",
                 table: "expense_entries",
-                column: "CreatorMembershipId");
+                columns: new[] { "LedgerId", "CreatorMembershipId" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_expense_entries_LedgerId_OccurredAtUtc",
@@ -990,21 +1099,26 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 columns: new[] { "LedgerId", "Status" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_expense_payments_EntryId_PayerMembershipId",
+                name: "IX_expense_payments_LedgerId_EntryId_PayerMembershipId",
                 table: "expense_payments",
-                columns: new[] { "EntryId", "PayerMembershipId" },
+                columns: new[] { "LedgerId", "EntryId", "PayerMembershipId" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
-                name: "IX_expense_payments_PayerMembershipId",
+                name: "IX_expense_payments_LedgerId_PayerMembershipId",
                 table: "expense_payments",
-                column: "PayerMembershipId");
+                columns: new[] { "LedgerId", "PayerMembershipId" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_expense_split_plans_EntryId",
                 table: "expense_split_plans",
                 column: "EntryId",
                 unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_expense_split_plans_LedgerId_EntryId",
+                table: "expense_split_plans",
+                columns: new[] { "LedgerId", "EntryId" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_ledger_deletion_requests_LedgerId_Status",
@@ -1029,25 +1143,66 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
-                name: "IX_ledger_invitations_InvitedByMembershipId",
-                table: "ledger_invitations",
-                column: "InvitedByMembershipId");
-
-            migrationBuilder.CreateIndex(
                 name: "IX_ledger_invitations_LedgerId_ExpiresAtUtc",
                 table: "ledger_invitations",
                 columns: new[] { "LedgerId", "ExpiresAtUtc" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_ledger_memberships_LedgerId_UserId",
+                name: "IX_ledger_invitations_LedgerId_InvitedByMembershipId",
+                table: "ledger_invitations",
+                columns: new[] { "LedgerId", "InvitedByMembershipId" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_ledger_lifecycle_holds_CreatedByUserId",
+                table: "ledger_lifecycle_holds",
+                column: "CreatedByUserId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_ledger_lifecycle_holds_LedgerId_Status_ExpiresAtUtc",
+                table: "ledger_lifecycle_holds",
+                columns: new[] { "LedgerId", "Status", "ExpiresAtUtc" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_ledger_lifecycle_holds_ReleasedByUserId",
+                table: "ledger_lifecycle_holds",
+                column: "ReleasedByUserId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_ledger_memberships_LedgerId_UserId_JoinedAtUtc",
                 table: "ledger_memberships",
-                columns: new[] { "LedgerId", "UserId" },
-                unique: true);
+                columns: new[] { "LedgerId", "UserId", "JoinedAtUtc" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_ledger_memberships_UserId",
                 table: "ledger_memberships",
                 column: "UserId");
+
+            migrationBuilder.CreateIndex(
+                name: "UX_ledger_memberships_active_user",
+                table: "ledger_memberships",
+                columns: new[] { "LedgerId", "ActiveUserId" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_ledger_ownership_transfers_LedgerId_FromMembershipId",
+                table: "ledger_ownership_transfers",
+                columns: new[] { "LedgerId", "FromMembershipId" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_ledger_ownership_transfers_LedgerId_Status",
+                table: "ledger_ownership_transfers",
+                columns: new[] { "LedgerId", "Status" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_ledger_ownership_transfers_LedgerId_ToMembershipId",
+                table: "ledger_ownership_transfers",
+                columns: new[] { "LedgerId", "ToMembershipId" });
+
+            migrationBuilder.CreateIndex(
+                name: "UX_ledger_ownership_transfers_pending",
+                table: "ledger_ownership_transfers",
+                column: "PendingLedgerId",
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_ledger_purge_records_LedgerIdSnapshot_PurgedAtUtc",
@@ -1086,30 +1241,9 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 column: "Status");
 
             migrationBuilder.CreateIndex(
-                name: "IX_membership_periods_JoinedAtUtc",
-                table: "membership_periods",
-                column: "JoinedAtUtc");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_membership_periods_MembershipId_Status",
-                table: "membership_periods",
-                columns: new[] { "MembershipId", "Status" });
-
-            migrationBuilder.CreateIndex(
-                name: "UX_membership_periods_active",
-                table: "membership_periods",
-                column: "ActiveMembershipId",
-                unique: true);
-
-            migrationBuilder.CreateIndex(
-                name: "IX_notifications_EntryId",
+                name: "IX_notifications_LedgerId_EntryId",
                 table: "notifications",
-                column: "EntryId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_notifications_LedgerId",
-                table: "notifications",
-                column: "LedgerId");
+                columns: new[] { "LedgerId", "EntryId" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_notifications_RecipientUserId_ReadAtUtc_CreatedAtUtc",
@@ -1117,30 +1251,46 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 columns: new[] { "RecipientUserId", "ReadAtUtc", "CreatedAtUtc" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_rounding_allocation_states_MembershipId",
+                name: "IX_rounding_allocation_states_UserId",
                 table: "rounding_allocation_states",
-                column: "MembershipId");
+                column: "UserId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_settlement_lines_MembershipId",
+                name: "IX_settlement_lines_LedgerId_MembershipId",
                 table: "settlement_lines",
-                column: "MembershipId");
+                columns: new[] { "LedgerId", "MembershipId" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_settlement_lines_ReportId_MembershipId",
+                name: "IX_settlement_lines_LedgerId_ReportId_MembershipId",
                 table: "settlement_lines",
-                columns: new[] { "ReportId", "MembershipId" },
+                columns: new[] { "LedgerId", "ReportId", "MembershipId" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
-                name: "IX_settlement_reports_GeneratedByMembershipId",
-                table: "settlement_reports",
-                column: "GeneratedByMembershipId");
+                name: "IX_settlement_report_entries_EntryId",
+                table: "settlement_report_entries",
+                column: "EntryId",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_settlement_report_entries_LedgerId_EntryId",
+                table: "settlement_report_entries",
+                columns: new[] { "LedgerId", "EntryId" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_settlement_report_entries_LedgerId_ReportId",
+                table: "settlement_report_entries",
+                columns: new[] { "LedgerId", "ReportId" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_settlement_reports_LedgerId_GeneratedAtUtc",
                 table: "settlement_reports",
                 columns: new[] { "LedgerId", "GeneratedAtUtc" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_settlement_reports_LedgerId_GeneratedByMembershipId",
+                table: "settlement_reports",
+                columns: new[] { "LedgerId", "GeneratedByMembershipId" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_settlement_reports_LedgerId_IdempotencyKey",
@@ -1149,30 +1299,30 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
-                name: "IX_settlement_transfers_CreditorMembershipId",
+                name: "IX_settlement_transfers_LedgerId_CreditorMembershipId",
                 table: "settlement_transfers",
-                column: "CreditorMembershipId");
+                columns: new[] { "LedgerId", "CreditorMembershipId" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_settlement_transfers_DebtorMembershipId",
+                name: "IX_settlement_transfers_LedgerId_DebtorMembershipId",
                 table: "settlement_transfers",
-                column: "DebtorMembershipId");
+                columns: new[] { "LedgerId", "DebtorMembershipId" });
 
             migrationBuilder.CreateIndex(
                 name: "UX_settlement_transfers_report_parties",
                 table: "settlement_transfers",
-                columns: new[] { "ReportId", "DebtorMembershipId", "CreditorMembershipId" },
+                columns: new[] { "LedgerId", "ReportId", "DebtorMembershipId", "CreditorMembershipId" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
-                name: "IX_split_shares_MembershipId",
+                name: "IX_split_shares_LedgerId_MembershipId",
                 table: "split_shares",
-                column: "MembershipId");
+                columns: new[] { "LedgerId", "MembershipId" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_split_shares_SplitPlanId_MembershipId",
+                name: "IX_split_shares_LedgerId_SplitPlanId_MembershipId",
                 table: "split_shares",
-                columns: new[] { "SplitPlanId", "MembershipId" },
+                columns: new[] { "LedgerId", "SplitPlanId", "MembershipId" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
@@ -1226,10 +1376,13 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 name: "ledger_invitations");
 
             migrationBuilder.DropTable(
-                name: "ledger_purge_records");
+                name: "ledger_lifecycle_holds");
 
             migrationBuilder.DropTable(
-                name: "membership_periods");
+                name: "ledger_ownership_transfers");
+
+            migrationBuilder.DropTable(
+                name: "ledger_purge_records");
 
             migrationBuilder.DropTable(
                 name: "notifications");
@@ -1239,6 +1392,9 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
 
             migrationBuilder.DropTable(
                 name: "settlement_lines");
+
+            migrationBuilder.DropTable(
+                name: "settlement_report_entries");
 
             migrationBuilder.DropTable(
                 name: "settlement_transfers");
