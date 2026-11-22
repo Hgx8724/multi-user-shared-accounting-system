@@ -1,6 +1,19 @@
 @ExpenseSplit.Api_HostAddress = http://localhost:5194
 
-GET {{ExpenseSplit.Api_HostAddress}}/weatherforecast/
-Accept: application/json
+POST {{ExpenseSplit.Api_HostAddress}}/api/auth/register
+Content-Type: application/json
+
+{
+  "username": "demo_user",
+  "password": "DemoPass_123"
+}
 
 ###
+
+POST {{ExpenseSplit.Api_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "demo_user",
+  "password": "DemoPass_123"
+}

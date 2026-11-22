@@ -1,4 +1,6 @@
+using ExpenseSplit.Application.Authentication;
 using ExpenseSplit.Application.Ledgers;
+using ExpenseSplit.Infrastructure.Authentication;
 using ExpenseSplit.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,6 +19,8 @@ public static class DependencyInjection
             options.UseMySQL(connectionString));
 
         services.AddScoped<ILedgerWriteLock, MySqlLedgerWriteLock>();
+        services.AddScoped<IPasswordHasher, Pbkdf2PasswordHasher>();
+        services.AddScoped<IAuthenticationService, AuthenticationService>();
 
         return services;
     }

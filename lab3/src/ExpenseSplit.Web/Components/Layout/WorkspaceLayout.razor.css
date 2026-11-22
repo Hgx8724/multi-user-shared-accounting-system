@@ -1,0 +1,85 @@
+.workspace-shell {
+    min-height: 100vh;
+    min-height: 100svh;
+    background: #f7f7f2;
+    color: #152520;
+    font-family: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+}
+
+.workspace-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 68px;
+    padding: 0 40px;
+    background: #0d382f;
+    color: #fff;
+}
+
+.workspace-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: #fff;
+    font-size: 19px;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.workspace-brand:hover {
+    color: #fff;
+    text-decoration: none;
+}
+
+.workspace-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    width: 34px;
+    height: 34px;
+    border: 2px solid rgba(255, 255, 255, 0.88);
+    border-radius: 7px;
+}
+
+.workspace-mark span {
+    display: block;
+    width: 4px;
+    border-radius: 2px;
+    background: #fff;
+}
+
+.workspace-mark span:nth-child(1) {
+    height: 9px;
+    background: #e4b24e;
+}
+
+.workspace-mark span:nth-child(2) {
+    height: 19px;
+    background: #d9684c;
+}
+
+.workspace-mark span:nth-child(3) {
+    height: 13px;
+}
+
+.workspace-label {
+    color: rgba(255, 255, 255, 0.64);
+    font-size: 13px;
+}
+
+.workspace-content {
+    width: min(1120px, calc(100% - 48px));
+    margin: 0 auto;
+}
+
+@media (max-width: 640px) {
+    .workspace-header {
+        min-height: 60px;
+        padding: 0 20px;
+    }
+
+    .workspace-content {
+        width: calc(100% - 40px);
+    }
+}

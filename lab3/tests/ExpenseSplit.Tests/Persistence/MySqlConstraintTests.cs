@@ -13,6 +13,8 @@ namespace ExpenseSplit.Tests.Persistence;
 [Trait("Category", "Integration")]
 public sealed class MySqlConstraintTests(MySqlConstraintFixture fixture)
 {
+    private const string TestProviderKey = "test-provider";
+
     [MySqlFact]
     public async Task UserAccount_NormalizedUsername_MustBeUnique()
     {
@@ -131,8 +133,8 @@ public sealed class MySqlConstraintTests(MySqlConstraintFixture fixture)
         context.AuthBindings.Add(new AuthBinding
         {
             UserId = user.Id,
-            AuthType = "Password",
-            ProviderKey = "local",
+            AuthType = AuthTypes.Password,
+            ProviderKey = AuthProviderKeys.Local,
             ExternalSubject = user.NormalizedUsername,
             SecretHash = null,
             Status = AuthBindingStatus.Active,
@@ -521,8 +523,8 @@ public sealed class MySqlConstraintTests(MySqlConstraintFixture fixture)
         return new AuthBinding
         {
             UserId = userId,
-            AuthType = "OAuth",
-            ProviderKey = "test-provider",
+            AuthType = AuthTypes.OAuth,
+            ProviderKey = TestProviderKey,
             ExternalSubject = externalSubject,
             Status = AuthBindingStatus.Active,
             VerifiedAtUtc = DateTime.UtcNow

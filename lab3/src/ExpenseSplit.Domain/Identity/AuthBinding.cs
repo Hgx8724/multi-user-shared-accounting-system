@@ -5,7 +5,7 @@ public sealed class AuthBinding
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid UserId { get; set; }
     public string AuthType { get; set; } = string.Empty;
-    public string ProviderKey { get; set; } = "local";
+    public string ProviderKey { get; set; } = AuthProviderKeys.Local;
     public string ExternalSubject { get; set; } = string.Empty;
     public string? SecretHash { get; set; }
     public AuthBindingStatus Status { get; set; } = AuthBindingStatus.PendingVerification;

@@ -1,7 +1,56 @@
-﻿@page "/"
+@page "/home"
+@rendermode InteractiveServer
+@layout WorkspaceLayout
 
-<PageTitle>Home</PageTitle>
+@inject AuthSessionStore SessionStore
+@inject NavigationManager Navigation
 
-<h1>Hello, world!</h1>
+<PageTitle>工作台 | 合账</PageTitle>
 
-Welcome to your new app.
+@if (isLoading)
+{
+    <div class="loading-state">正在加载账号信息...</div>
+}
+else if (session is not null)
+{
+    <section class="welcome-panel">
+        <p class="welcome-kicker">登录成功</p>
+        <h1>欢迎回来，@session.Username</h1>
+        <p class="welcome-copy">账号已经通过后端 API 验证，当前会话已完成持久化。账本工作台将在下一阶段接入。</p>
+        <div class="session-meta">
+            <span>用户 ID：@session.UserId</span>
+            <span>会话有效期至：@session.ExpiresAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
+        </div>
+        <button type="button" class="sign-out-button" @onclick="SignOutAsync">退出登录</button>
+    </section>
+}
+
+@code {
+    private bool isLoading = true;
+    private StoredAuthSession? session;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        session = await SessionStore.GetAsync();
+        isLoading = false;
+
+        if (session is null)
+        {
+            Navigation.NavigateTo("/", replace: true);
+            return;
+        }
+
+        StateHasChanged();
+    }
+
+    private async Task SignOutAsync()
+    {
+        await SessionStore.ClearAsync();
+        Navigation.NavigateTo("/", replace: true);
+    }
+}

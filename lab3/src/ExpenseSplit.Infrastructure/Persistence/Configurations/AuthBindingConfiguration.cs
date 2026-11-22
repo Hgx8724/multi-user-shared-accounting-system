@@ -21,7 +21,7 @@ internal sealed class AuthBindingConfiguration : IEntityTypeConfiguration<AuthBi
                 "`UnboundAtUtc` IS NULL OR `UnboundAtUtc` >= `BoundAtUtc`");
             table.HasCheckConstraint(
                 "CK_auth_bindings_password_secret",
-                "`AuthType` <> 'Password' OR `SecretHash` IS NOT NULL");
+                $"`AuthType` <> '{AuthTypes.Password}' OR `SecretHash` IS NOT NULL");
         });
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).ValueGeneratedNever();

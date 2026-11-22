@@ -1,0 +1,289 @@
+@page "/"
+@page "/login"
+@layout LoginLayout
+@rendermode InteractiveServer
+
+@inject AuthApiClient AuthApi
+@inject AuthSessionStore SessionStore
+@inject NavigationManager Navigation
+
+<PageTitle>@(isRegisterMode ? "创建账号 | 合账" : "登录 | 合账")</PageTitle>
+
+<section class="login-page" aria-labelledby="login-title">
+    <aside class="brand-panel">
+        <header class="brand-header">
+            <a class="brand" href="/" aria-label="合账首页">
+                <span class="brand-mark" aria-hidden="true">
+                    <span class="brand-bar brand-bar-short"></span>
+                    <span class="brand-bar brand-bar-tall"></span>
+                    <span class="brand-bar brand-bar-medium"></span>
+                </span>
+                <span>合账</span>
+            </a>
+        </header>
+
+        <div class="brand-main">
+            <p class="brand-kicker">多人账本 · 清楚分摊</p>
+            <h1 class="brand-title">共同开账，<br />清楚收场。</h1>
+            <p class="brand-description">
+                账本、审批、结算与审计集中在同一个工作台。每一笔账目独立分摊，每一次结账都有据可查。
+            </p>
+        </div>
+
+        <footer class="member-proof" aria-label="账本成员示例">
+            <div class="avatar-stack" aria-hidden="true">
+                <span class="member-avatar member-avatar-mint">林</span>
+                <span class="member-avatar member-avatar-coral">周</span>
+                <span class="member-avatar member-avatar-lilac">陈</span>
+            </div>
+            <span>6 位成员已加入本周房租</span>
+        </footer>
+    </aside>
+
+    <main class="auth-panel">
+        <div class="auth-inner">
+            <div class="auth-heading">
+                <h2 id="login-title">@(isRegisterMode ? "创建账号" : "登录账号")</h2>
+                <p>@(isRegisterMode ? "创建一个新账号并开始使用合账" : "使用你的合账账号继续")</p>
+            </div>
+
+            <form class="login-form" @onsubmit="HandleSubmit" @onsubmit:preventDefault novalidate>
+                <div class="form-field">
+                    <label class="visually-hidden" for="username">用户名</label>
+                    <div class="field-control @(usernameError is not null ? "has-error" : string.Empty)">
+                        <svg class="field-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="12" cy="7" r="4"></circle>
+                        </svg>
+                        <input id="username"
+                               name="username"
+                               type="text"
+                               autocomplete="username"
+                               placeholder="用户名"
+                               aria-invalid="@(usernameError is not null ? "true" : "false")"
+                               aria-describedby="username-error"
+                               @bind="Username"
+                               @bind:event="oninput" />
+                    </div>
+                    @if (usernameError is not null)
+                    {
+                        <p id="username-error" class="field-error">@usernameError</p>
+                    }
+                </div>
+
+                <div class="form-field">
+                    <label class="visually-hidden" for="password">密码</label>
+                    <div class="field-control @(passwordError is not null ? "has-error" : string.Empty)">
+                        <svg class="field-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect>
+                            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                        </svg>
+                        <input id="password"
+                               name="password"
+                               type="@(showPassword ? "text" : "password")"
+                               autocomplete="@(isRegisterMode ? "new-password" : "current-password")"
+                               placeholder="密码"
+                               aria-invalid="@(passwordError is not null ? "true" : "false")"
+                               aria-describedby="password-error"
+                               @bind="Password"
+                               @bind:event="oninput" />
+                        <button type="button"
+                                class="password-toggle"
+                                title="@(showPassword ? "隐藏密码" : "显示密码")"
+                                aria-label="@(showPassword ? "隐藏密码" : "显示密码")"
+                                @onclick="TogglePassword">
+                            @if (showPassword)
+                            {
+                                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c7 0 10 7 10 7a12.8 12.8 0 0 1-2.1 3.3"></path>
+                                    <path d="M6.6 6.6C3.4 8.5 2 12 2 12s3 7 10 7a10.8 10.8 0 0 0 5.4-1.4"></path>
+                                    <path d="m2 2 20 20"></path>
+                                    <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"></path>
+                                </svg>
+                            }
+                            else
+                            {
+                                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z"></path>
+                                    <circle cx="12" cy="12" r="3"></circle>
+                                </svg>
+                            }
+                        </button>
+                    </div>
+                    @if (passwordError is not null)
+                    {
+                        <p id="password-error" class="field-error">@passwordError</p>
+                    }
+                </div>
+
+                @if (isRegisterMode)
+                {
+                    <div class="form-field">
+                        <label class="visually-hidden" for="confirm-password">确认密码</label>
+                        <div class="field-control @(confirmPasswordError is not null ? "has-error" : string.Empty)">
+                            <svg class="field-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect>
+                                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                            </svg>
+                            <input id="confirm-password"
+                                   name="confirm-password"
+                                   type="@(showPassword ? "text" : "password")"
+                                   autocomplete="new-password"
+                                   placeholder="确认密码"
+                                   aria-invalid="@(confirmPasswordError is not null ? "true" : "false")"
+                                   aria-describedby="confirm-password-error"
+                                   @bind="ConfirmPassword"
+                                   @bind:event="oninput" />
+                        </div>
+                        @if (confirmPasswordError is not null)
+                        {
+                            <p id="confirm-password-error" class="field-error">@confirmPasswordError</p>
+                        }
+                    </div>
+                }
+                <div class="form-links">
+                    <button type="button" class="text-action" @onclick="ShowAccountHelp">联系管理员</button>
+                    <button type="button" class="text-action" @onclick="ToggleMode">@(isRegisterMode ? "返回登录" : "创建新账号")</button>
+                </div>
+
+                <button type="submit" class="submit-button" disabled="@isSubmitting">
+                    @if (isSubmitting)
+                    {
+                        <span class="button-spinner" aria-hidden="true"></span>
+                        <span>正在验证</span>
+                    }
+                    else
+                    {
+                        <span>@(isRegisterMode ? "创建账号并登录" : "登录并进入工作台")</span>
+                        <svg class="button-arrow" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M5 12h14"></path>
+                            <path d="m13 6 6 6-6 6"></path>
+                        </svg>
+                    }
+                </button>
+
+                @if (formNotice is not null)
+                {
+                    <div class="form-notice @(noticeIsError ? "notice-error" : string.Empty)" role="status" aria-live="polite">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="10"></circle>
+                            <path d="M12 8v4"></path>
+                            <path d="M12 16h.01"></path>
+                        </svg>
+                        <span>@formNotice</span>
+                    </div>
+                }
+            </form>
+
+            <p class="security-note">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M20 13c0 5-3.5 7.5-7.7 8.9a1 1 0 0 1-.6 0C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.2-2.7a1 1 0 0 1 1.6 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1Z"></path>
+                    <path d="m9 12 2 2 4-4"></path>
+                </svg>
+                登录后仅显示你已加入的账本
+            </p>
+        </div>
+    </main>
+</section>
+
+@code {
+    private string Username { get; set; } = string.Empty;
+    private string Password { get; set; } = string.Empty;
+    private string ConfirmPassword { get; set; } = string.Empty;
+    private bool showPassword;
+    private bool isSubmitting;
+    private bool isRegisterMode;
+    private bool noticeIsError;
+    private string? usernameError;
+    private string? passwordError;
+    private string? confirmPasswordError;
+    private string? formNotice;
+
+    private void TogglePassword()
+    {
+        showPassword = !showPassword;
+    }
+
+    private void ToggleMode()
+    {
+        isRegisterMode = !isRegisterMode;
+        Password = string.Empty;
+        ConfirmPassword = string.Empty;
+        noticeIsError = false;
+        formNotice = null;
+        passwordError = null;
+        confirmPasswordError = null;
+    }
+
+    private async Task HandleSubmit()
+    {
+        noticeIsError = false;
+        formNotice = null;
+        usernameError = string.IsNullOrWhiteSpace(Username) ? "请输入用户名" : null;
+        passwordError = string.IsNullOrWhiteSpace(Password) ? "请输入密码" : null;
+        confirmPasswordError = isRegisterMode && ConfirmPassword != Password
+            ? "两次输入的密码不一致"
+            : null;
+
+        if (isRegisterMode
+            && passwordError is null
+            && Password.Length < 8)
+        {
+            passwordError = "密码至少需要 8 个字符";
+        }
+
+        if (usernameError is not null || passwordError is not null || confirmPasswordError is not null)
+        {
+            noticeIsError = true;
+            return;
+        }
+
+        isSubmitting = true;
+
+        try
+        {
+            var result = isRegisterMode
+                ? await AuthApi.RegisterAsync(Username, Password)
+                : await AuthApi.LoginAsync(Username, Password);
+
+            if (!result.Succeeded)
+            {
+                noticeIsError = true;
+                formNotice = result.Error?.Message ?? "认证失败，请稍后重试";
+
+                if (result.Error?.FieldErrors is { } fieldErrors)
+                {
+                    if (fieldErrors.TryGetValue("username", out var usernameMessage))
+                    {
+                        usernameError = usernameMessage;
+                    }
+
+                    if (fieldErrors.TryGetValue("password", out var passwordMessage))
+                    {
+                        passwordError = passwordMessage;
+                    }
+                }
+
+                return;
+            }
+
+            await SessionStore.SaveAsync(result.Session!);
+            Navigation.NavigateTo("/home", replace: true);
+        }
+        catch (Exception)
+        {
+            noticeIsError = true;
+            formNotice = "认证服务暂时不可用，请稍后重试";
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+
+    private void ShowAccountHelp()
+    {
+        noticeIsError = false;
+        formNotice = "请联系管理员处理账号或登录问题。";
+    }
+}

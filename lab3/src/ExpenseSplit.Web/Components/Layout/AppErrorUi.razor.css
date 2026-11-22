@@ -1,0 +1,30 @@
+#blazor-error-ui {
+    color-scheme: light only;
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    z-index: 1000;
+    display: none;
+    max-width: 420px;
+    padding: 14px 40px 14px 16px;
+    border: 1px solid #e3c5be;
+    border-radius: 8px;
+    background: #fbefec;
+    color: #8d3827;
+    box-shadow: 0 8px 24px rgba(34, 42, 38, 0.14);
+}
+
+#blazor-error-ui .reload {
+    margin-left: 6px;
+    color: #74301f;
+    font-weight: 700;
+}
+
+#blazor-error-ui .dismiss {
+    position: absolute;
+    top: 8px;
+    right: 12px;
+    cursor: pointer;
+    font-size: 18px;
+    line-height: 1;
+}
