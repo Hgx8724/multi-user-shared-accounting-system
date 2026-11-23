@@ -1,0 +1,559 @@
+@inject AccountApiClient AccountApi
+@inject AuthSessionStore SessionStore
+@inject NavigationManager Navigation
+
+<PageTitle>用户中心 | 合账</PageTitle>
+
+<section class="profile-page">
+    <header class="profile-header">
+        <div>
+            <p>账号、安全与设备设置</p>
+            <h1>个人中心</h1>
+        </div>
+        <button type="button" class="logout-button" @onclick="LogoutAndNavigateAsync">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10 17l5-5-5-5"></path>
+                <path d="M15 12H3"></path>
+                <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
+            </svg>
+            退出登录
+        </button>
+    </header>
+
+    @if (isLoading)
+    {
+        <div class="profile-loading" role="status">正在加载账户信息...</div>
+    }
+    else if (loadError is not null)
+    {
+        <div class="profile-error" role="alert">
+            <span>@loadError</span>
+            <button type="button" @onclick="LoadProfileAsync">重试</button>
+        </div>
+    }
+    else if (profile is not null)
+    {
+        <div class="profile-grid">
+            <aside class="identity-panel">
+                <div class="identity-banner">
+                    <span class="identity-avatar">@GetInitial(profile.Username)</span>
+                </div>
+                <div class="identity-content">
+                    <h2>@profile.Username</h2>
+                    <p class="user-id">@profile.UserId</p>
+
+                    <dl class="identity-details">
+                        <div>
+                            <dt>账号创建</dt>
+                            <dd>@profile.CreatedAtUtc.ToLocalTime().ToString("yyyy-MM-dd")</dd>
+                        </div>
+                        <div>
+                            <dt>最近登录</dt>
+                            <dd>@FormatTime(profile.LastLoginAtUtc)</dd>
+                        </div>
+                        <div>
+                            <dt>账号状态</dt>
+                            <dd>@StatusLabel(profile.Status)</dd>
+                        </div>
+                        <div>
+                            <dt>认证方式</dt>
+                            <dd>@AuthTypeLabel(profile.AuthType)</dd>
+                        </div>
+                    </dl>
+                </div>
+            </aside>
+
+            <div class="settings-stack">
+                <section class="settings-panel">
+                    <div class="panel-heading">
+                        <div>
+                            <h2>密码与认证</h2>
+                            <p>管理当前账号的登录凭据</p>
+                        </div>
+                    </div>
+                    <div class="setting-row">
+                        <div class="setting-copy">
+                            <span class="setting-icon">
+                                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <rect width="18" height="11" x="3" y="11" rx="2"></rect>
+                                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                                </svg>
+                            </span>
+                            <div>
+                                <strong>登录密码</strong>
+                                <span>修改后会退出所有设备</span>
+                            </div>
+                        </div>
+                        <button type="button" class="secondary-button" @onclick="OpenPasswordDialog">修改密码</button>
+                    </div>
+                </section>
+
+                <section class="settings-panel">
+                    <div class="panel-heading">
+                        <div>
+                            <h2>当前会话</h2>
+                            <p>@Session.Username</p>
+                        </div>
+                    </div>
+                    <div class="setting-row">
+                        <div class="setting-copy">
+                            <span class="setting-icon">
+                                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <rect width="18" height="12" x="3" y="5" rx="2"></rect>
+                                    <path d="M7 9h.01"></path>
+                                    <path d="M11 9h6"></path>
+                                    <path d="M7 13h10"></path>
+                                </svg>
+                            </span>
+                            <div>
+                                <strong>当前登录设备</strong>
+                                <span>会话有效至 @profile.SessionExpiresAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
+                            </div>
+                        </div>
+                        <button type="button" class="secondary-button" @onclick="OpenSwitchDialog">切换账号</button>
+                    </div>
+                    <div class="setting-row">
+                        <div class="setting-copy">
+                            <span class="setting-icon">
+                                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M10 17l5-5-5-5"></path>
+                                    <path d="M15 12H3"></path>
+                                    <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
+                                </svg>
+                            </span>
+                            <div>
+                                <strong>退出当前账号</strong>
+                                <span>清除当前设备上的登录状态</span>
+                            </div>
+                        </div>
+                        <button type="button" class="secondary-button" @onclick="LogoutAndNavigateAsync">退出登录</button>
+                    </div>
+                </section>
+
+                <section class="settings-panel danger-panel">
+                    <div class="panel-heading">
+                        <div>
+                            <h2>注销账号</h2>
+                            <p>永久关闭当前账号，历史财务记录将继续保留</p>
+                        </div>
+                    </div>
+                    <div class="danger-action">
+                        <span>注销后无法使用当前账号重新登录</span>
+                        <button type="button" class="danger-button" @onclick="OpenCloseDialogAsync">注销账号</button>
+                    </div>
+                </section>
+            </div>
+        </div>
+    }
+</section>
+
+@if (dialog != ProfileDialog.None)
+{
+    <div class="dialog-backdrop" @onclick="CloseDialog" @onkeydown="HandleDialogKeyDown">
+        <section class="dialog-panel" role="dialog" aria-modal="true" aria-labelledby="dialog-title" @onclick:stopPropagation>
+            <header class="dialog-header">
+                <div>
+                    <p>@DialogKicker</p>
+                    <h2 id="dialog-title">@DialogTitle</h2>
+                </div>
+                <button type="button" class="dialog-close" aria-label="关闭" @onclick="CloseDialog">×</button>
+            </header>
+
+            @if (actionError is not null)
+            {
+                <div class="dialog-error" role="alert">@actionError</div>
+            }
+
+            @if (dialog == ProfileDialog.ChangePassword)
+            {
+                <form class="dialog-form" @onsubmit="SubmitPasswordAsync" @onsubmit:preventDefault>
+                    <label class="dialog-field">
+                        <span>当前密码</span>
+                        <input type="@PasswordInputType" autocomplete="current-password" autofocus @bind="currentPassword" />
+                    </label>
+                    @if (currentPasswordError is not null)
+                    {
+                        <p class="dialog-field-error">@currentPasswordError</p>
+                    }
+
+                    <label class="dialog-field">
+                        <span>新密码</span>
+                        <input type="@PasswordInputType" autocomplete="new-password" @bind="newPassword" />
+                    </label>
+                    @if (newPasswordError is not null)
+                    {
+                        <p class="dialog-field-error">@newPasswordError</p>
+                    }
+
+                    <label class="dialog-field">
+                        <span>确认新密码</span>
+                        <input type="@PasswordInputType" autocomplete="new-password" @bind="confirmPassword" />
+                    </label>
+                    <label class="password-visibility">
+                        <input type="checkbox" @bind="showDialogPasswords" />
+                        显示密码
+                    </label>
+
+                    <footer class="dialog-actions">
+                        <button type="button" class="secondary-button" @onclick="CloseDialog">取消</button>
+                        <button type="submit" class="primary-button" disabled="@isSubmitting">
+                            @(isSubmitting ? "正在修改" : "确认修改")
+                        </button>
+                    </footer>
+                </form>
+            }
+            else if (dialog == ProfileDialog.SwitchAccount)
+            {
+                <p class="dialog-description">当前会话将立即结束，随后返回登录页。</p>
+                <footer class="dialog-actions">
+                    <button type="button" class="secondary-button" @onclick="CloseDialog">取消</button>
+                    <button type="button" class="primary-button" disabled="@isSubmitting" @onclick="SwitchAccountAsync">切换账号</button>
+                </footer>
+            }
+            else if (dialog == ProfileDialog.CloseAccount)
+            {
+                <form class="dialog-form" @onsubmit="SubmitCloseAccountAsync" @onsubmit:preventDefault>
+                    <p class="dialog-description">账号将进入关闭状态，密码凭据会被撤销，所有会话立即失效。</p>
+
+                    @if (preflightLoading)
+                    {
+                        <div class="preflight-state">正在检查可注销条件...</div>
+                    }
+                    else if (preflight is not null && !preflight.CanClose)
+                    {
+                        <div class="blocker-list" role="alert">
+                            <strong>暂时无法注销</strong>
+                            @foreach (var blocker in preflight.Blockers)
+                            {
+                                <span>@blocker.Message</span>
+                            }
+                        </div>
+                    }
+
+                    <label class="dialog-field">
+                        <span>当前密码</span>
+                        <input type="@PasswordInputType" autocomplete="current-password" autofocus @bind="closePassword" />
+                    </label>
+                    @if (closePasswordError is not null)
+                    {
+                        <p class="dialog-field-error">@closePasswordError</p>
+                    }
+
+                    <label class="dialog-field">
+                        <span>输入“注销账号”确认</span>
+                        <input type="text" autocomplete="off" placeholder="注销账号" @bind="closeConfirmation" />
+                    </label>
+                    @if (confirmationError is not null)
+                    {
+                        <p class="dialog-field-error">@confirmationError</p>
+                    }
+
+                    <footer class="dialog-actions">
+                        <button type="button" class="secondary-button" @onclick="CloseDialog">取消</button>
+                        <button type="submit" class="danger-button" disabled="@(isSubmitting || preflightLoading || preflight?.CanClose != true)">
+                            @(isSubmitting ? "正在注销" : "确认注销")
+                        </button>
+                    </footer>
+                </form>
+            }
+        </section>
+    </div>
+}
+
+@code {
+    private enum ProfileDialog
+    {
+        None,
+        ChangePassword,
+        SwitchAccount,
+        CloseAccount
+    }
+
+    [Parameter, EditorRequired]
+    public StoredAuthSession Session { get; set; } = default!;
+
+    private const string PasswordAuthType = "Password";
+
+    private UserProfileResponse? profile;
+    private AccountClosurePreflightResponse? preflight;
+    private ProfileDialog dialog;
+    private bool isLoading = true;
+    private bool isSubmitting;
+    private bool preflightLoading;
+    private bool showDialogPasswords;
+    private string currentPassword = string.Empty;
+    private string newPassword = string.Empty;
+    private string confirmPassword = string.Empty;
+    private string closePassword = string.Empty;
+    private string closeConfirmation = string.Empty;
+    private string? loadError;
+    private string? actionError;
+    private string? currentPasswordError;
+    private string? newPasswordError;
+    private string? closePasswordError;
+    private string? confirmationError;
+
+    protected override Task OnParametersSetAsync()
+    {
+        return profile is null && isLoading ? LoadProfileAsync() : Task.CompletedTask;
+    }
+
+    private async Task LoadProfileAsync()
+    {
+        isLoading = true;
+        loadError = null;
+
+        var result = await AccountApi.GetProfileAsync(Session.SessionToken);
+        if (await HandleUnauthorizedAsync(result.StatusCode))
+        {
+            return;
+        }
+
+        if (!result.Succeeded || result.Value is null)
+        {
+            loadError = result.Error?.Message ?? "无法加载账户信息";
+        }
+        else
+        {
+            profile = result.Value;
+        }
+
+        isLoading = false;
+    }
+
+    private void OpenPasswordDialog()
+    {
+        ResetDialogState();
+        dialog = ProfileDialog.ChangePassword;
+    }
+
+    private void OpenSwitchDialog()
+    {
+        ResetDialogState();
+        dialog = ProfileDialog.SwitchAccount;
+    }
+
+    private async Task OpenCloseDialogAsync()
+    {
+        ResetDialogState();
+        dialog = ProfileDialog.CloseAccount;
+        preflightLoading = true;
+
+        var result = await AccountApi.GetClosurePreflightAsync(Session.SessionToken);
+        if (await HandleUnauthorizedAsync(result.StatusCode))
+        {
+            return;
+        }
+
+        if (!result.Succeeded || result.Value is null)
+        {
+            actionError = result.Error?.Message ?? "无法检查注销条件";
+        }
+        else
+        {
+            preflight = result.Value;
+        }
+
+        preflightLoading = false;
+    }
+
+    private async Task SubmitPasswordAsync()
+    {
+        ResetErrors();
+        if (string.IsNullOrWhiteSpace(currentPassword))
+        {
+            currentPasswordError = "请输入当前密码";
+        }
+
+        if (newPassword.Length < 8)
+        {
+            newPasswordError = "新密码至少需要 8 个字符";
+        }
+        else if (newPassword != confirmPassword)
+        {
+            newPasswordError = "两次输入的新密码不一致";
+        }
+
+        if (currentPasswordError is not null || newPasswordError is not null)
+        {
+            return;
+        }
+
+        isSubmitting = true;
+        var result = await AccountApi.ChangePasswordAsync(
+            Session.SessionToken,
+            currentPassword,
+            newPassword);
+
+        if (await HandleUnauthorizedAsync(result.StatusCode))
+        {
+            return;
+        }
+
+        if (!result.Succeeded)
+        {
+            actionError = result.Error?.Message ?? "密码修改失败";
+            currentPasswordError = GetFieldError(result.Error, "currentPassword");
+            newPasswordError = GetFieldError(result.Error, "newPassword");
+            isSubmitting = false;
+            return;
+        }
+
+        await FinishSessionAsync("/?notice=password-changed");
+    }
+
+    private async Task SubmitCloseAccountAsync()
+    {
+        ResetErrors();
+        if (string.IsNullOrWhiteSpace(closePassword))
+        {
+            closePasswordError = "请输入当前密码";
+        }
+
+        if (!string.Equals(closeConfirmation.Trim(), "注销账号", StringComparison.Ordinal))
+        {
+            confirmationError = "请输入“注销账号”";
+        }
+
+        if (closePasswordError is not null || confirmationError is not null)
+        {
+            return;
+        }
+
+        isSubmitting = true;
+        var result = await AccountApi.CloseAccountAsync(
+            Session.SessionToken,
+            closePassword,
+            closeConfirmation);
+
+        if (await HandleUnauthorizedAsync(result.StatusCode))
+        {
+            return;
+        }
+
+        if (!result.Succeeded)
+        {
+            actionError = result.Error?.Message ?? "账号注销失败";
+            closePasswordError = GetFieldError(result.Error, "currentPassword");
+            confirmationError = GetFieldError(result.Error, "confirmation");
+            isSubmitting = false;
+            return;
+        }
+
+        await FinishSessionAsync("/?notice=account-closed");
+    }
+
+    private async Task LogoutAndNavigateAsync()
+    {
+        await AccountApi.LogoutAsync(Session.SessionToken);
+        await FinishSessionAsync("/?notice=logged-out");
+    }
+
+    private async Task SwitchAccountAsync()
+    {
+        isSubmitting = true;
+        await AccountApi.LogoutAsync(Session.SessionToken);
+        await FinishSessionAsync("/?notice=account-switched");
+    }
+
+    private async Task FinishSessionAsync(string destination)
+    {
+        await SessionStore.ClearAsync();
+        Navigation.NavigateTo(destination, replace: true);
+    }
+
+    private async Task<bool> HandleUnauthorizedAsync(int statusCode)
+    {
+        if (statusCode != StatusCodes.Status401Unauthorized)
+        {
+            return false;
+        }
+
+        await FinishSessionAsync("/?notice=session-expired");
+        return true;
+    }
+
+    private void CloseDialog()
+    {
+        if (!isSubmitting)
+        {
+            dialog = ProfileDialog.None;
+            ResetDialogState();
+        }
+    }
+
+    private void HandleDialogKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape")
+        {
+            CloseDialog();
+        }
+    }
+
+    private void ResetDialogState()
+    {
+        currentPassword = string.Empty;
+        newPassword = string.Empty;
+        confirmPassword = string.Empty;
+        closePassword = string.Empty;
+        closeConfirmation = string.Empty;
+        showDialogPasswords = false;
+        isSubmitting = false;
+        preflightLoading = false;
+        preflight = null;
+        ResetErrors();
+    }
+
+    private void ResetErrors()
+    {
+        actionError = null;
+        currentPasswordError = null;
+        newPasswordError = null;
+        closePasswordError = null;
+        confirmationError = null;
+    }
+
+    private string PasswordInputType => showDialogPasswords ? "text" : "password";
+
+    private string DialogKicker => dialog switch
+    {
+        ProfileDialog.ChangePassword => "账户安全",
+        ProfileDialog.SwitchAccount => "会话管理",
+        ProfileDialog.CloseAccount => "危险操作",
+        _ => string.Empty
+    };
+
+    private string DialogTitle => dialog switch
+    {
+        ProfileDialog.ChangePassword => "修改密码",
+        ProfileDialog.SwitchAccount => "切换账号",
+        ProfileDialog.CloseAccount => "注销账号",
+        _ => string.Empty
+    };
+
+    private static string GetInitial(string username) =>
+        string.IsNullOrWhiteSpace(username) ? "用" : username[..1].ToUpperInvariant();
+
+    private static string FormatTime(DateTime? value) =>
+        value is null ? "暂无记录" : value.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+
+    private static string StatusLabel(string status) => status switch
+    {
+        "Active" => "正常",
+        "Disabled" => "已停用",
+        "Closing" => "注销处理中",
+        "Closed" => "已注销",
+        _ => status
+    };
+
+    private static string AuthTypeLabel(string authType) => authType switch
+    {
+        PasswordAuthType => "用户名和密码",
+        _ => authType
+    };
+
+    private static string? GetFieldError(ApiErrorResponse? error, string field) =>
+        error?.FieldErrors is not null && error.FieldErrors.TryGetValue(field, out var message)
+            ? message
+            : null;
+}

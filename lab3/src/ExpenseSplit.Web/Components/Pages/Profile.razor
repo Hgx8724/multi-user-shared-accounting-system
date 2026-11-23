@@ -1,0 +1,9 @@
+@page "/profile"
+@rendermode InteractiveServer
+@layout WorkspaceLayout
+
+<PageTitle>用户中心 | 合账</PageTitle>
+
+<AuthenticatedPage Context="session">
+    <ProfileView Session="session" />
+</AuthenticatedPage>

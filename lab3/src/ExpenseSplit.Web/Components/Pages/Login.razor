@@ -127,13 +127,35 @@
                             </svg>
                             <input id="confirm-password"
                                    name="confirm-password"
-                                   type="@(showPassword ? "text" : "password")"
+                                   type="@(showConfirmPassword ? "text" : "password")"
                                    autocomplete="new-password"
                                    placeholder="确认密码"
                                    aria-invalid="@(confirmPasswordError is not null ? "true" : "false")"
                                    aria-describedby="confirm-password-error"
                                    @bind="ConfirmPassword"
                                    @bind:event="oninput" />
+                            <button type="button"
+                                    class="password-toggle"
+                                    title="@(showConfirmPassword ? "隐藏确认密码" : "显示确认密码")"
+                                    aria-label="@(showConfirmPassword ? "隐藏确认密码" : "显示确认密码")"
+                                    @onclick="ToggleConfirmPassword">
+                                @if (showConfirmPassword)
+                                {
+                                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c7 0 10 7 10 7a12.8 12.8 0 0 1-2.1 3.3"></path>
+                                        <path d="M6.6 6.6C3.4 8.5 2 12 2 12s3 7 10 7a10.8 10.8 0 0 0 5.4-1.4"></path>
+                                        <path d="m2 2 20 20"></path>
+                                        <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"></path>
+                                    </svg>
+                                }
+                                else
+                                {
+                                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z"></path>
+                                        <circle cx="12" cy="12" r="3"></circle>
+                                    </svg>
+                                }
+                            </button>
                         </div>
                         @if (confirmPasswordError is not null)
                         {
@@ -191,6 +213,7 @@
     private string Password { get; set; } = string.Empty;
     private string ConfirmPassword { get; set; } = string.Empty;
     private bool showPassword;
+    private bool showConfirmPassword;
     private bool isSubmitting;
     private bool isRegisterMode;
     private bool noticeIsError;
@@ -199,14 +222,34 @@
     private string? confirmPasswordError;
     private string? formNotice;
 
+    protected override void OnInitialized()
+    {
+        formNotice = Navigation.Uri switch
+        {
+            var uri when uri.Contains("notice=password-changed", StringComparison.Ordinal) => "密码已修改，请使用新密码重新登录",
+            var uri when uri.Contains("notice=account-switched", StringComparison.Ordinal) => "当前账号已退出，请登录其他账号",
+            var uri when uri.Contains("notice=account-closed", StringComparison.Ordinal) => "账号已注销",
+            var uri when uri.Contains("notice=session-expired", StringComparison.Ordinal) => "登录状态已失效，请重新登录",
+            var uri when uri.Contains("notice=logged-out", StringComparison.Ordinal) => "已退出登录",
+            _ => null
+        };
+    }
+
     private void TogglePassword()
     {
         showPassword = !showPassword;
     }
 
+    private void ToggleConfirmPassword()
+    {
+        showConfirmPassword = !showConfirmPassword;
+    }
+
     private void ToggleMode()
     {
         isRegisterMode = !isRegisterMode;
+        showPassword = false;
+        showConfirmPassword = false;
         Password = string.Empty;
         ConfirmPassword = string.Empty;
         noticeIsError = false;

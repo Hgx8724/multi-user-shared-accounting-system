@@ -30,6 +30,7 @@ CREATE TABLE `user_accounts` (
     `CreatedAtUtc` datetime(6) NOT NULL,
     `UpdatedAtUtc` datetime(6) NOT NULL,
     `Version` bigint NOT NULL,
+    `ActiveNormalizedUsername` varchar(32) AS (CASE WHEN `Status` <> 'Closed' THEN `NormalizedUsername` ELSE NULL END) NULL,
     PRIMARY KEY (`Id`),
     CONSTRAINT `CK_user_accounts_closed_times` CHECK (`Status` <> 'Closed' OR (`DeletionRequestedAtUtc` IS NOT NULL AND `ClosedAtUtc` IS NOT NULL))
 );
@@ -125,7 +126,7 @@ CREATE TABLE `auth_sessions` (
     `Id` char(36) NOT NULL,
     `UserId` char(36) NOT NULL,
     `AuthBindingId` char(36) NULL,
-    `RefreshTokenHash` varchar(128) NOT NULL,
+    `SessionTokenHash` varchar(128) NOT NULL,
     `ExpiresAtUtc` datetime(6) NOT NULL,
     `CreatedAtUtc` datetime(6) NOT NULL,
     `RevokedAtUtc` datetime(6) NULL,
@@ -494,7 +495,7 @@ CREATE INDEX `IX_auth_security_events_UserId_OccurredAtUtc` ON `auth_security_ev
 
 CREATE INDEX `IX_auth_sessions_AuthBindingId` ON `auth_sessions` (`AuthBindingId`);
 
-CREATE UNIQUE INDEX `IX_auth_sessions_RefreshTokenHash` ON `auth_sessions` (`RefreshTokenHash`);
+CREATE UNIQUE INDEX `IX_auth_sessions_SessionTokenHash` ON `auth_sessions` (`SessionTokenHash`);
 
 CREATE INDEX `IX_auth_sessions_UserId_ExpiresAtUtc` ON `auth_sessions` (`UserId`, `ExpiresAtUtc`);
 
@@ -604,12 +605,12 @@ CREATE UNIQUE INDEX `IX_split_shares_LedgerId_SplitPlanId_MembershipId` ON `spli
 
 CREATE INDEX `IX_user_accounts_DeletionRequestedAtUtc` ON `user_accounts` (`DeletionRequestedAtUtc`);
 
-CREATE UNIQUE INDEX `IX_user_accounts_NormalizedUsername` ON `user_accounts` (`NormalizedUsername`);
-
 CREATE INDEX `IX_user_accounts_Status` ON `user_accounts` (`Status`);
 
+CREATE UNIQUE INDEX `UX_user_accounts_active_normalized_username` ON `user_accounts` (`ActiveNormalizedUsername`);
+
 INSERT INTO `__EFMigrationsHistory` (`MigrationId`, `ProductVersion`)
-VALUES ('20261122070756_InitialMySqlSchema', '10.0.15');
+VALUES ('20261123084347_InitialMySqlSchema', '10.0.15');
 
 COMMIT;
 

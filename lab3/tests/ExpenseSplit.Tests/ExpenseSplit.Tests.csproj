@@ -19,6 +19,7 @@
     <ProjectReference Include="..\..\src\ExpenseSplit.Contracts\ExpenseSplit.Contracts.csproj" />
     <ProjectReference Include="..\..\src\ExpenseSplit.Domain\ExpenseSplit.Domain.csproj" />
     <ProjectReference Include="..\..\src\ExpenseSplit.Infrastructure\ExpenseSplit.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\ExpenseSplit.Web\ExpenseSplit.Web.csproj" />
   </ItemGroup>
 
   <ItemGroup>

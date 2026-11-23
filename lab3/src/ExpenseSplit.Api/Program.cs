@@ -1,5 +1,7 @@
 using ExpenseSplit.Infrastructure;
 using ExpenseSplit.Application.Accounts;
+using ExpenseSplit.Api.Authentication;
+using Microsoft.AspNetCore.Authentication;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -9,6 +11,11 @@ var connectionString = builder.Configuration.GetConnectionString("ExpenseSplit")
         "Connection string 'ExpenseSplit' is not configured. Use .NET User Secrets or ConnectionStrings__ExpenseSplit.");
 
 builder.Services.AddInfrastructure(connectionString);
+builder.Services.AddAuthentication(SessionAuthenticationDefaults.Scheme)
+    .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(
+        SessionAuthenticationDefaults.Scheme,
+        null);
+builder.Services.AddAuthorization();
 builder.Services.AddSingleton<ILedgerMemberDisplayNameResolver, LedgerMemberDisplayNameResolver>();
 builder.Services.AddControllers();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
@@ -24,6 +31,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();

@@ -256,6 +256,12 @@
     opacity: 1;
 }
 
+/* 隐藏浏览器（Edge/Chromium）自带的密码显示按钮，避免与组件内的切换按钮重复 */
+.field-control input::-ms-reveal,
+.field-control input::-ms-clear {
+    display: none;
+}
+
 .field-control input:-webkit-autofill,
 .field-control input:-webkit-autofill:hover,
 .field-control input:-webkit-autofill:focus {

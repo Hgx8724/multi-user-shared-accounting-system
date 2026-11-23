@@ -20,7 +20,14 @@ internal sealed class UserAccountConfiguration : IEntityTypeConfiguration<UserAc
         builder.Property(x => x.NormalizedUsername).HasMaxLength(32).IsRequired();
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(16).IsRequired();
         builder.Property(x => x.Version).IsConcurrencyToken();
-        builder.HasIndex(x => x.NormalizedUsername).IsUnique();
+        builder.Property<string?>("ActiveNormalizedUsername")
+            .HasMaxLength(32)
+            .HasComputedColumnSql(
+                "CASE WHEN `Status` <> 'Closed' THEN `NormalizedUsername` ELSE NULL END",
+                stored: true);
+        builder.HasIndex("ActiveNormalizedUsername")
+            .IsUnique()
+            .HasDatabaseName("UX_user_accounts_active_normalized_username");
         builder.HasIndex(x => x.Status);
         builder.HasIndex(x => x.DeletionRequestedAtUtc);
     }

@@ -35,6 +35,13 @@ public sealed class AuthApiClient(HttpClient httpClient)
                 request,
                 cancellationToken);
 
+            if ((int)response.StatusCode is >= 300 and < 400)
+            {
+                return AuthApiResult.Failure(
+                    (int)response.StatusCode,
+                    ApiProtocolErrors.UnexpectedRedirect());
+            }
+
             if (response.IsSuccessStatusCode)
             {
                 var session = await response.Content.ReadFromJsonAsync<AuthSessionResponse>(

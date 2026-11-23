@@ -1,0 +1,40 @@
+@inject AuthSessionStore SessionStore
+@inject NavigationManager Navigation
+
+@if (isLoading)
+{
+    <div class="auth-loading" role="status">正在加载账号信息...</div>
+}
+else if (session is not null)
+{
+    @ChildContent(session)
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public RenderFragment<StoredAuthSession> ChildContent { get; set; } = default!;
+
+    private bool isLoading = true;
+    private bool initialized;
+    private StoredAuthSession? session;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || initialized)
+        {
+            return;
+        }
+
+        initialized = true;
+        session = await SessionStore.GetAsync();
+        isLoading = false;
+
+        if (session is null)
+        {
+            Navigation.NavigateTo("/", replace: true);
+            return;
+        }
+
+        StateHasChanged();
+    }
+}

@@ -1,6 +1,8 @@
 using ExpenseSplit.Application.Authentication;
+using ExpenseSplit.Application.Accounts;
 using ExpenseSplit.Application.Ledgers;
 using ExpenseSplit.Infrastructure.Authentication;
+using ExpenseSplit.Infrastructure.Accounts;
 using ExpenseSplit.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,6 +23,7 @@ public static class DependencyInjection
         services.AddScoped<ILedgerWriteLock, MySqlLedgerWriteLock>();
         services.AddScoped<IPasswordHasher, Pbkdf2PasswordHasher>();
         services.AddScoped<IAuthenticationService, AuthenticationService>();
+        services.AddScoped<IAccountService, AccountService>();
 
         return services;
     }

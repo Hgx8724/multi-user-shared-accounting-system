@@ -701,13 +701,13 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("ExpiresAtUtc")
                         .HasColumnType("datetime(6)");
 
-                    b.Property<string>("RefreshTokenHash")
+                    b.Property<DateTime?>("RevokedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("SessionTokenHash")
                         .IsRequired()
                         .HasMaxLength(128)
                         .HasColumnType("varchar(128)");
-
-                    b.Property<DateTime?>("RevokedAtUtc")
-                        .HasColumnType("datetime(6)");
 
                     b.Property<string>("UserAgent")
                         .HasMaxLength(512)
@@ -720,7 +720,7 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("AuthBindingId");
 
-                    b.HasIndex("RefreshTokenHash")
+                    b.HasIndex("SessionTokenHash")
                         .IsUnique();
 
                     b.HasIndex("UserId", "ExpiresAtUtc");
@@ -732,6 +732,12 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("char(36)");
+
+                    b.Property<string>("ActiveNormalizedUsername")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasComputedColumnSql("CASE WHEN `Status` <> 'Closed' THEN `NormalizedUsername` ELSE NULL END", true);
 
                     b.Property<DateTime?>("ClosedAtUtc")
                         .HasColumnType("datetime(6)");
@@ -772,10 +778,11 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DeletionRequestedAtUtc");
+                    b.HasIndex("ActiveNormalizedUsername")
+                        .IsUnique()
+                        .HasDatabaseName("UX_user_accounts_active_normalized_username");
 
-                    b.HasIndex("NormalizedUsername")
-                        .IsUnique();
+                    b.HasIndex("DeletionRequestedAtUtc");
 
                     b.HasIndex("Status");
 

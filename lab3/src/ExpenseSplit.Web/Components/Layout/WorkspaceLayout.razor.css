@@ -1,4 +1,5 @@
 .workspace-shell {
+    padding-bottom: 92px;
     min-height: 100vh;
     min-height: 100svh;
     background: #f7f7f2;
@@ -81,5 +82,9 @@
 
     .workspace-content {
         width: calc(100% - 40px);
+    }
+
+    .workspace-shell {
+        padding-bottom: 82px;
     }
 }

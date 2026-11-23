@@ -6,17 +6,29 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
-var apiBaseUrl = builder.Configuration["ApiBaseUrl"] ?? "http://localhost:5194";
-if (!apiBaseUrl.EndsWith('/'))
+var apiBaseUrl = builder.Configuration["ApiBaseUrl"];
+if (!Uri.TryCreate(apiBaseUrl, UriKind.Absolute, out var apiBaseUri)
+    || apiBaseUri.Scheme != Uri.UriSchemeHttps)
 {
-    apiBaseUrl += "/";
+    throw new InvalidOperationException(
+        "Configuration 'ApiBaseUrl' must be an absolute HTTPS URL.");
 }
 
-builder.Services.AddHttpClient<AuthApiClient>(client =>
+var normalizedApiBaseUri = new Uri($"{apiBaseUri.AbsoluteUri.TrimEnd('/')}/");
+builder.Services.AddTransient<ApiRequestMetadataHandler>();
+
+void ConfigureApiClient(HttpClient client)
 {
-    client.BaseAddress = new Uri(apiBaseUrl);
+    client.BaseAddress = normalizedApiBaseUri;
     client.Timeout = TimeSpan.FromSeconds(10);
-});
+}
+
+builder.Services.AddHttpClient<AuthApiClient>(ConfigureApiClient)
+    .AddHttpMessageHandler<ApiRequestMetadataHandler>()
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddHttpClient<AccountApiClient>(ConfigureApiClient)
+    .AddHttpMessageHandler<ApiRequestMetadataHandler>()
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<AuthSessionStore>();
 
 var app = builder.Build();

@@ -36,7 +36,10 @@ public sealed class AuthenticationService(
         var displayName = username.Trim();
         var normalizedUsername = UsernamePolicy.Normalize(username);
         var usernameExists = await db.UserAccounts
-            .AnyAsync(x => x.NormalizedUsername == normalizedUsername, cancellationToken);
+            .AnyAsync(
+                x => x.NormalizedUsername == normalizedUsername
+                    && x.Status != AccountStatus.Closed,
+                cancellationToken);
 
         if (usernameExists)
         {
@@ -120,7 +123,8 @@ public sealed class AuthenticationService(
 
         var normalizedUsername = UsernamePolicy.Normalize(username);
         var user = await db.UserAccounts.SingleOrDefaultAsync(
-            x => x.NormalizedUsername == normalizedUsername,
+            x => x.NormalizedUsername == normalizedUsername
+                && x.Status != AccountStatus.Closed,
             cancellationToken);
         var now = DateTime.UtcNow;
 
@@ -275,12 +279,12 @@ public sealed class AuthenticationService(
         AuthRequestMetadata metadata,
         DateTime now)
     {
-        var token = Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+        var token = SessionTokenHasher.GenerateToken();
         var session = new AuthSession
         {
             UserId = user.Id,
             AuthBindingId = binding.Id,
-            RefreshTokenHash = Sha256Hex(token),
+            SessionTokenHash = SessionTokenHasher.HashToken(token),
             CreatedAtUtc = now,
             ExpiresAtUtc = now.Add(SessionLifetime),
             CreatedByIp = Truncate(metadata.IpAddress, 45),
@@ -345,8 +349,6 @@ public sealed class AuthenticationService(
     private static string Sha256Hex(string value) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
-    private static string Base64UrlEncode(byte[] value) =>
-        Convert.ToBase64String(value).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     private static string? Truncate(string? value, int maximumLength)
     {

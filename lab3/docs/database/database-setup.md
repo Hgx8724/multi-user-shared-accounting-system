@@ -6,6 +6,12 @@
 - The `expense_split` database and a dedicated application user.
 - .NET SDK 10 or later and the `dotnet-ef` 10.x tool.
 
+## Configure Web-to-API Communication
+
+The Web application requires `ApiBaseUrl` to be an absolute HTTPS URL. Development uses `https://localhost:7198` from `appsettings.Development.json`; use the API `https` launch profile and trust the local ASP.NET Core development certificate. HTTP is redirected to HTTPS, and Web API clients do not follow redirects so a misconfigured API URL is reported instead of silently dropping request headers.
+
+For deployment, provide the API's HTTPS origin through configuration, for example `ApiBaseUrl=https://api.example.com`. Do not configure an HTTP URL. The Web application and API should each terminate HTTPS at their respective public entry points; internal service-to-service traffic should also use TLS unless it is protected by a trusted private network policy.
+
 ## Create The Database
 
 Run the following statements as a MySQL administrator. Replace the placeholder password before executing them.
@@ -46,7 +52,7 @@ ConnectionStrings__ExpenseSplit=Server=...;Port=3306;Database=expense_split;User
 
 ## Apply Migrations
 
-The initial migration is stored in `src/ExpenseSplit.Infrastructure/Persistence/Migrations`.
+The current development schema is represented by one `InitialMySqlSchema` migration in `src/ExpenseSplit.Infrastructure/Persistence/Migrations`. This baseline includes username reuse after account closure through a unique generated column that is `NULL` only for `Closed` accounts. Because the previous development migration history has been consolidated into this new baseline, reset the development database before applying it; do not apply the new initial migration over tables created by the old migrations.
 
 ```powershell
 cd lab3
@@ -71,7 +77,7 @@ The generated script is not idempotent. Run it once against a new database, or p
 
 ## Verify
 
-After applying migrations, `__EFMigrationsHistory` should contain only `InitialMySqlSchema`. The database should contain 26 application tables. `ledger_memberships` represents one join tenure and allows only one Active membership per ledger and user. Lifecycle holds and ownership transfers are persisted in their own tables. All ledger-scoped child tables use `(LedgerId, business ID)` composite foreign keys to prevent cross-ledger references.
+After applying the initial migration, `__EFMigrationsHistory` should contain only `InitialMySqlSchema`. The database should contain 26 application tables. `user_accounts.ActiveNormalizedUsername` is unique for non-Closed accounts and `NULL` for Closed accounts, so completed account closure releases the username without deleting the historical user. `ledger_memberships` represents one join tenure and allows only one Active membership per ledger and user. Lifecycle holds and ownership transfers are persisted in their own tables. All ledger-scoped child tables use `(LedgerId, business ID)` composite foreign keys to prevent cross-ledger references.
 
 ## Run MySQL Constraint Tests
 

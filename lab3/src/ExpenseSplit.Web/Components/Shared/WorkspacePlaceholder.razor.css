@@ -1,0 +1,36 @@
+.workspace-placeholder {
+    max-width: 760px;
+    padding: 72px 0 48px;
+}
+
+.placeholder-kicker {
+    margin: 0 0 12px;
+    color: #226257;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.workspace-placeholder h1 {
+    margin: 0;
+    color: #152520;
+    font-size: 42px;
+    line-height: 1.2;
+}
+
+.workspace-placeholder p:last-child {
+    max-width: 640px;
+    margin: 16px 0 0;
+    color: #68736e;
+    font-size: 16px;
+    line-height: 1.8;
+}
+
+@media (max-width: 640px) {
+    .workspace-placeholder {
+        padding: 38px 0 32px;
+    }
+
+    .workspace-placeholder h1 {
+        font-size: 32px;
+    }
+}

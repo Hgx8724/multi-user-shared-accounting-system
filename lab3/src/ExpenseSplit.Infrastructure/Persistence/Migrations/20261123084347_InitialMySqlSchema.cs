@@ -48,7 +48,8 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                     ClosedAtUtc = table.Column<DateTime>(type: "datetime(6)", nullable: true),
                     CreatedAtUtc = table.Column<DateTime>(type: "datetime(6)", nullable: false),
                     UpdatedAtUtc = table.Column<DateTime>(type: "datetime(6)", nullable: false),
-                    Version = table.Column<long>(type: "bigint", nullable: false)
+                    Version = table.Column<long>(type: "bigint", nullable: false),
+                    ActiveNormalizedUsername = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: true, computedColumnSql: "CASE WHEN `Status` <> 'Closed' THEN `NormalizedUsername` ELSE NULL END", stored: true)
                 },
                 constraints: table =>
                 {
@@ -229,7 +230,7 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                     Id = table.Column<Guid>(type: "char(36)", nullable: false),
                     UserId = table.Column<Guid>(type: "char(36)", nullable: false),
                     AuthBindingId = table.Column<Guid>(type: "char(36)", nullable: true),
-                    RefreshTokenHash = table.Column<string>(type: "varchar(128)", maxLength: 128, nullable: false),
+                    SessionTokenHash = table.Column<string>(type: "varchar(128)", maxLength: 128, nullable: false),
                     ExpiresAtUtc = table.Column<DateTime>(type: "datetime(6)", nullable: false),
                     CreatedAtUtc = table.Column<DateTime>(type: "datetime(6)", nullable: false),
                     RevokedAtUtc = table.Column<DateTime>(type: "datetime(6)", nullable: true),
@@ -1042,9 +1043,9 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 column: "AuthBindingId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_auth_sessions_RefreshTokenHash",
+                name: "IX_auth_sessions_SessionTokenHash",
                 table: "auth_sessions",
-                column: "RefreshTokenHash",
+                column: "SessionTokenHash",
                 unique: true);
 
             migrationBuilder.CreateIndex(
@@ -1331,15 +1332,15 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 column: "DeletionRequestedAtUtc");
 
             migrationBuilder.CreateIndex(
-                name: "IX_user_accounts_NormalizedUsername",
-                table: "user_accounts",
-                column: "NormalizedUsername",
-                unique: true);
-
-            migrationBuilder.CreateIndex(
                 name: "IX_user_accounts_Status",
                 table: "user_accounts",
                 column: "Status");
+
+            migrationBuilder.CreateIndex(
+                name: "UX_user_accounts_active_normalized_username",
+                table: "user_accounts",
+                column: "ActiveNormalizedUsername",
+                unique: true);
         }
 
         /// <inheritdoc />

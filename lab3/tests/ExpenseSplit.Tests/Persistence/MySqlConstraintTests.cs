@@ -26,6 +26,24 @@ public sealed class MySqlConstraintTests(MySqlConstraintFixture fixture)
     }
 
     [MySqlFact]
+    public async Task UserAccount_ClosedUsernameCanBeReused()
+    {
+        await using var context = fixture.CreateContext();
+        var closedAt = DateTime.UtcNow;
+        var closedUser = CreateUser("alice", "alice-normalized");
+        closedUser.Status = AccountStatus.Closed;
+        closedUser.DeletionRequestedAtUtc = closedAt.AddMinutes(-1);
+        closedUser.ClosedAtUtc = closedAt;
+        var activeUser = CreateUser("alice", "alice-normalized");
+        context.UserAccounts.AddRange(closedUser, activeUser);
+
+        await context.SaveChangesAsync();
+
+        Assert.Equal(2, await context.UserAccounts
+            .CountAsync(x => x.NormalizedUsername == "alice-normalized"));
+    }
+
+    [MySqlFact]
     public async Task LedgerMembership_AllowsOnlyOneActiveMembershipPerLedgerAndUser()
     {
         await using var context = fixture.CreateContext();

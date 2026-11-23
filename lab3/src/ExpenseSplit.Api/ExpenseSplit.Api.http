@@ -1,4 +1,5 @@
-@ExpenseSplit.Api_HostAddress = http://localhost:5194
+@ExpenseSplit.Api_HostAddress = https://localhost:7198
+@sessionToken = replace-with-login-session-token
 
 POST {{ExpenseSplit.Api_HostAddress}}/api/auth/register
 Content-Type: application/json
@@ -17,3 +18,29 @@ Content-Type: application/json
   "username": "demo_user",
   "password": "DemoPass_123"
 }
+
+###
+
+GET {{ExpenseSplit.Api_HostAddress}}/api/account/profile
+Authorization: Bearer {{sessionToken}}
+
+###
+
+POST {{ExpenseSplit.Api_HostAddress}}/api/account/change-password
+Authorization: Bearer {{sessionToken}}
+Content-Type: application/json
+
+{
+  "currentPassword": "DemoPass_123",
+  "newPassword": "DemoPass_456"
+}
+
+###
+
+GET {{ExpenseSplit.Api_HostAddress}}/api/account/closure-preflight
+Authorization: Bearer {{sessionToken}}
+
+###
+
+POST {{ExpenseSplit.Api_HostAddress}}/api/account/logout
+Authorization: Bearer {{sessionToken}}

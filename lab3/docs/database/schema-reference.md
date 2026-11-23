@@ -69,12 +69,12 @@ SettlementReport
 
 重要约束：
 
-- `user_accounts.NormalizedUsername` 唯一。
+- `user_accounts.ActiveNormalizedUsername` 是生成列：非 `Closed` 账号取 `NormalizedUsername`，`Closed` 账号为 `NULL`；该列唯一索引保证只有未注销账号占用用户名，故 `Closed` 账号的用户名可复用。
 - `Closed` 账号必须同时具有注销请求时间和完成时间。
 - 同一 `(AuthType, ProviderKey, ExternalSubject)` 最多一条 Active 绑定。
 - `Password` 绑定必须有 `SecretHash`。
 - Active 绑定必须有验证时间；Revoked 绑定必须有解绑时间。
-- `auth_sessions.RefreshTokenHash` 唯一。
+- `auth_sessions.SessionTokenHash` 唯一，存储 Bearer 会话令牌的哈希。
 - 解绑时间不得早于绑定时间。
 
 ## 3. 账本与生命周期

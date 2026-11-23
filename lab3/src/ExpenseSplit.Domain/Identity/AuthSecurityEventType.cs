@@ -11,5 +11,7 @@ public enum AuthSecurityEventType
     LoginSucceeded,
     LoginFailed,
     SessionRefreshed,
-    SessionRevoked
+    SessionRevoked,
+    PasswordChanged,
+    AccountClosed
 }

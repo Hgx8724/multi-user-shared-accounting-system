@@ -8,10 +8,7 @@ internal sealed class MySqlLedgerWriteLock(ExpenseSplitDbContext db) : ILedgerWr
 {
     public async Task AcquireAsync(Guid ledgerId, CancellationToken cancellationToken = default)
     {
-        if (ledgerId == Guid.Empty)
-        {
-            throw new ArgumentOutOfRangeException(nameof(ledgerId));
-        }
+        ArgumentOutOfRangeException.ThrowIfEqual(ledgerId, Guid.Empty);
 
         var transaction = db.Database.CurrentTransaction
             ?? throw new InvalidOperationException("A ledger write lock requires an active database transaction.");
