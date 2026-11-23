@@ -29,6 +29,9 @@ builder.Services.AddHttpClient<AuthApiClient>(ConfigureApiClient)
 builder.Services.AddHttpClient<AccountApiClient>(ConfigureApiClient)
     .AddHttpMessageHandler<ApiRequestMetadataHandler>()
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddHttpClient<LedgerApiClient>(ConfigureApiClient)
+    .AddHttpMessageHandler<ApiRequestMetadataHandler>()
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<AuthSessionStore>();
 
 var app = builder.Build();

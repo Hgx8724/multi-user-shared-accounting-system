@@ -34,7 +34,7 @@ public sealed class AuthenticationServiceTests(MySqlConstraintFixture fixture)
         await using (var verifyContext = fixture.CreateContext())
         {
             var user = await verifyContext.UserAccounts.SingleAsync(
-                x => x.NormalizedUsername == username.ToUpperInvariant());
+                x => x.NormalizedUsername == UsernamePolicy.Normalize(username));
             var binding = await verifyContext.AuthBindings.SingleAsync(
                 x => x.UserId == user.Id);
 

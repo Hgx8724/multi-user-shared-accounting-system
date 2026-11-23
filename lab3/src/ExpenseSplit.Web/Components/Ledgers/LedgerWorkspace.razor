@@ -1,0 +1,270 @@
+@inject LedgerApiClient LedgerApi
+@inject AuthSessionStore SessionStore
+@inject NavigationManager Navigation
+
+<section class="ledger-page" aria-labelledby="ledger-page-title">
+	<header class="ledger-page-header">
+		<div>
+			<p class="ledger-kicker">共同记账空间</p>
+			<h1 id="ledger-page-title">我的账本</h1>
+			<p class="ledger-description">查看你已加入的账本，或创建一个新的共同记账空间。</p>
+		</div>
+		<button type="button" class="ledger-primary-button" @onclick="OpenCreateDialog">
+			<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+				<path d="M12 5v14M5 12h14"></path>
+			</svg>
+			创建账本
+		</button>
+	</header>
+
+	@if (isLoading)
+	{
+		<div class="ledger-state" role="status">正在加载账本...</div>
+	}
+	else if (loadError is not null)
+	{
+		<div class="ledger-state ledger-state-error" role="alert">
+			<span>@loadError</span>
+			<button type="button" class="ledger-secondary-button" @onclick="LoadLedgersAsync">重试</button>
+		</div>
+	}
+	else if (ledgers.Count == 0)
+	{
+		<section class="ledger-empty-state">
+			<div class="ledger-empty-icon" aria-hidden="true">
+				<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+					<path d="M11 8h26v33H13a4 4 0 0 1-4-4V12a4 4 0 0 1 4-4h24"></path>
+					<path d="M17 18h13M17 24h13M17 30h8"></path>
+					<path d="M9 37a4 4 0 0 1 4-4h24"></path>
+				</svg>
+			</div>
+			<h2>还没有加入账本</h2>
+			<p>创建账本后，你会成为该账本的所有者，可以邀请其他成员一起记账。</p>
+			<button type="button" class="ledger-primary-button" @onclick="OpenCreateDialog">创建第一个账本</button>
+		</section>
+	}
+	else
+	{
+		<div class="ledger-list-summary">
+			<span>共加入 <strong>@ledgers.Count</strong> 个账本</span>
+		</div>
+		<div class="ledger-grid">
+			@foreach (var ledger in ledgers)
+			{
+				<article class="ledger-card" @key="ledger.Id">
+					<div class="ledger-card-topline">
+						<span class="ledger-card-icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+								<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+								<path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"></path>
+								<path d="M8 7h8M8 11h6"></path>
+							</svg>
+						</span>
+						<span class="ledger-role-badge">@RoleLabel(ledger.Role)</span>
+					</div>
+					<h2>@ledger.Name</h2>
+					<div class="ledger-card-stats">
+						<div>
+							<span>成员</span>
+							<strong>@ledger.MemberCount 人</strong>
+						</div>
+						<div>
+							<span>本月共同支出</span>
+							<strong class="ledger-amount">@FormatCurrency(ledger.MonthlyExpense)</strong>
+						</div>
+					</div>
+					<footer class="ledger-card-footer">
+						<span>@(ledger.Status == "Archived" ? "已归档" : "正常使用")</span>
+						<span>创建于 @ledger.CreatedAtUtc.ToLocalTime().ToString("yyyy-MM-dd")</span>
+					</footer>
+				</article>
+			}
+		</div>
+	}
+
+	@if (notice is not null)
+	{
+		<p class="ledger-notice" role="status">@notice</p>
+	}
+</section>
+
+@if (isCreateDialogOpen)
+{
+	<div class="ledger-dialog-backdrop" role="presentation" @onclick="CloseCreateDialog" @onkeydown="HandleDialogKeyDown" tabindex="-1">
+		<section class="ledger-dialog" role="dialog" aria-modal="true" aria-labelledby="create-ledger-title" @onclick:stopPropagation="true">
+			<header class="ledger-dialog-header">
+				<div>
+					<p class="ledger-kicker">开始共同记账</p>
+					<h2 id="create-ledger-title">创建账本</h2>
+				</div>
+				<button type="button" class="ledger-dialog-close" aria-label="关闭" @onclick="CloseCreateDialog">×</button>
+			</header>
+			<p class="ledger-dialog-description">创建后你将成为账本所有者，之后可以邀请其他成员加入。</p>
+			<form @onsubmit="CreateLedgerAsync" @onsubmit:preventDefault>
+				<label class="ledger-name-field" for="ledger-name">账本名称</label>
+				<input id="ledger-name"
+					   class="ledger-name-input"
+					   type="text"
+					   maxlength="100"
+					   autocomplete="off"
+					   placeholder="例如：合租房日常开支"
+					   aria-invalid="@(nameError is not null ? "true" : "false")"
+					   aria-describedby="@(nameError is not null ? "ledger-name-error" : "ledger-name-help")"
+					   @bind="ledgerName"
+					   @bind:event="oninput" />
+				@if (nameError is not null)
+				{
+					<p id="ledger-name-error" class="ledger-field-error" role="alert">@nameError</p>
+				}
+				else
+				{
+					<p id="ledger-name-help" class="ledger-field-help">最多 100 个字符</p>
+				}
+				@if (createError is not null)
+				{
+					<p class="ledger-create-error" role="alert">@createError</p>
+				}
+				<footer class="ledger-dialog-actions">
+					<button type="button" class="ledger-secondary-button" disabled="@isCreating" @onclick="CloseCreateDialog">取消</button>
+					<button type="submit" class="ledger-primary-button" disabled="@isCreating">
+						@(isCreating ? "正在创建..." : "创建账本")
+					</button>
+				</footer>
+			</form>
+		</section>
+	</div>
+}
+
+@code {
+	[Parameter, EditorRequired]
+	public StoredAuthSession Session { get; set; } = default!;
+
+	private List<LedgerSummaryResponse> ledgers = [];
+	private bool isLoading = true;
+	private bool hasLoaded;
+	private bool isCreating;
+	private bool isCreateDialogOpen;
+	private string ledgerName = string.Empty;
+	private string? loadError;
+	private string? nameError;
+	private string? createError;
+	private string? notice;
+
+	protected override Task OnParametersSetAsync() =>
+		hasLoaded ? Task.CompletedTask : LoadLedgersAsync();
+
+	private async Task LoadLedgersAsync()
+	{
+		isLoading = true;
+		loadError = null;
+
+		var result = await LedgerApi.ListAsync(Session.SessionToken);
+		if (await HandleUnauthorizedAsync(result.StatusCode))
+		{
+			return;
+		}
+
+		if (!result.Succeeded || result.Value is null)
+		{
+			loadError = result.Error?.Message ?? "无法加载账本列表";
+		}
+		else
+		{
+			ledgers = result.Value.ToList();
+			hasLoaded = true;
+		}
+
+		isLoading = false;
+	}
+
+	private void OpenCreateDialog()
+	{
+		ledgerName = string.Empty;
+		nameError = null;
+		createError = null;
+		notice = null;
+		isCreateDialogOpen = true;
+	}
+
+	private void CloseCreateDialog()
+	{
+		if (!isCreating)
+		{
+			isCreateDialogOpen = false;
+		}
+	}
+
+	private void HandleDialogKeyDown(KeyboardEventArgs args)
+	{
+		if (args.Key == "Escape")
+		{
+			CloseCreateDialog();
+		}
+	}
+
+	private async Task CreateLedgerAsync()
+	{
+		nameError = string.IsNullOrWhiteSpace(ledgerName) ? "请输入账本名称" : null;
+		if (nameError is null && ledgerName.Trim().Length > 100)
+		{
+			nameError = "账本名称不能超过 100 个字符";
+		}
+
+		createError = null;
+		notice = null;
+		if (nameError is not null)
+		{
+			return;
+		}
+
+		isCreating = true;
+		var result = await LedgerApi.CreateAsync(Session.SessionToken, ledgerName.Trim());
+		if (await HandleUnauthorizedAsync(result.StatusCode))
+		{
+			return;
+		}
+
+		if (!result.Succeeded || result.Value is null)
+		{
+			nameError = result.Error?.FieldErrors is { } fieldErrors
+				&& fieldErrors.TryGetValue("name", out var message)
+					? message
+					: null;
+			createError = nameError is null
+				? result.Error?.Message ?? "创建账本失败，请稍后重试"
+				: null;
+			isCreating = false;
+			return;
+		}
+
+		ledgers.Insert(0, result.Value);
+		isCreateDialogOpen = false;
+		ledgerName = string.Empty;
+		isCreating = false;
+		notice = "账本已创建，你现在是该账本的所有者。";
+	}
+
+	private async Task<bool> HandleUnauthorizedAsync(int statusCode)
+	{
+		if (statusCode != StatusCodes.Status401Unauthorized)
+		{
+			return false;
+		}
+
+		await SessionStore.ClearAsync();
+		Navigation.NavigateTo("/?notice=session-expired", replace: true);
+		return true;
+	}
+
+	private static string RoleLabel(string role) => role switch
+	{
+		"Owner" => "所有者",
+		"Admin" => "管理员",
+		"Member" => "普通成员",
+		"Viewer" => "只读访客",
+		_ => role
+	};
+
+	private static string FormatCurrency(decimal amount) =>
+		string.Create(System.Globalization.CultureInfo.GetCultureInfo("zh-CN"), $"¥{amount:N2}");
+}

@@ -1,14 +1,18 @@
 using ExpenseSplit.Infrastructure;
+using ExpenseSplit.Infrastructure.Configuration;
 using ExpenseSplit.Application.Accounts;
 using ExpenseSplit.Api.Authentication;
 using Microsoft.AspNetCore.Authentication;
+
+LocalEnvironmentFile.Load();
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 var connectionString = builder.Configuration.GetConnectionString("ExpenseSplit")
+    ?? Environment.GetEnvironmentVariable("EXPENSE_SPLIT_APP_MYSQL")
     ?? throw new InvalidOperationException(
-        "Connection string 'ExpenseSplit' is not configured. Use .NET User Secrets or ConnectionStrings__ExpenseSplit.");
+        "Connection string 'ExpenseSplit' is not configured. Use .NET User Secrets, EXPENSE_SPLIT_APP_MYSQL in .env, or ConnectionStrings__ExpenseSplit.");
 
 builder.Services.AddInfrastructure(connectionString);
 builder.Services.AddAuthentication(SessionAuthenticationDefaults.Scheme)

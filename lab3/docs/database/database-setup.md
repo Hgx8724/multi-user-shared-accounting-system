@@ -32,14 +32,28 @@ FLUSH PRIVILEGES;
 
 Use a separate database such as `expense_split_test` for integration tests. Do not point automated tests at the development database.
 
-## Configure The Connection String
+## Configure Local Connection Strings
+
+For local development, copy the repository-root `.env.example` to `.env` and replace the placeholder passwords. `.env` is ignored by Git. The API loads `EXPENSE_SPLIT_APP_MYSQL` when launched from Visual Studio, EF tooling prefers `EXPENSE_SPLIT_MIGRATION_MYSQL`, and the test assembly loads `EXPENSE_SPLIT_TEST_MYSQL` automatically. Explicit .NET configuration (including User Secrets and environment variables) takes precedence over the API fallback from `.env`.
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Use the migration account only for schema changes; the API uses the application account. For deployed environments, use a secret manager or set `ConnectionStrings__ExpenseSplit` directly, and do not deploy `.env`.
+
+```text
+ConnectionStrings__ExpenseSplit=Server=...;Port=3306;Database=expense_split;User ID=...;Password=...;
+```
+
+## Alternative: Configure The Connection String Without `.env`
 
 Store the credential outside the repository with .NET User Secrets.
 
 ```powershell
 cd lab3
 
-dotnet user-secrets set "ConnectionStrings:ExpenseSplit" `
+ dotnet user-secrets set "ConnectionStrings:ExpenseSplit" `
   "Server=localhost;Port=3306;Database=expense_split;User=expense_split_app;Password=<password>;" `
   --project src/ExpenseSplit.Api/ExpenseSplit.Api.csproj
 ```
@@ -81,8 +95,7 @@ After applying the initial migration, `__EFMigrationsHistory` should contain onl
 
 ## Run MySQL Constraint Tests
 
-The integration tests drop and recreate the configured database to verify the real migration and database constraints.
-Use a dedicated test database only. Never point this variable at a development or production database.
+The integration tests drop and recreate the configured database before applying migrations, then drop it again when the fixture finishes. Use only a dedicated disposable test database, such as `expense_split_test` in `.env`. Never point it at development or production data. The test account must be able to create and drop databases; use an isolated local MySQL instance rather than granting these server-level privileges on a shared or production server. With `.env` populated, Visual Studio Test Explorer loads the test connection automatically; the PowerShell assignment below is only needed when using a separate connection for one run.
 
 ```powershell
 $env:EXPENSE_SPLIT_TEST_MYSQL = "Server=127.0.0.1;Port=3306;Database=expense_split_constraints_test;User ID=test_user;Password=<password>;SslMode=Disabled;"
