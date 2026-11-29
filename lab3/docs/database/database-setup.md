@@ -66,10 +66,13 @@ ConnectionStrings__ExpenseSplit=Server=...;Port=3306;Database=expense_split;User
 
 ## Apply Migrations
 
-The current development schema is represented by one `InitialMySqlSchema` migration in `src/ExpenseSplit.Infrastructure/Persistence/Migrations`. This baseline includes username reuse after account closure through a unique generated column that is `NULL` only for `Closed` accounts. Because the previous development migration history has been consolidated into this new baseline, reset the development database before applying it; do not apply the new initial migration over tables created by the old migrations.
+The complete development schema is represented by the single `InitialMySqlSchema` migration in `src/ExpenseSplit.Infrastructure/Persistence/Migrations`. It includes username reuse after account closure and the ledger deletion idempotency columns. Create a fresh database before applying it; this consolidated baseline is for new databases and does not upgrade databases that recorded the removed `AddLedgerDeletionIdempotency` migration.
+
+First create an empty database using the SQL in [Create The Database](#create-the-database). Then run the migration against that database. Set the migration connection string to the newly created database; use a migration account with schema privileges.
 
 ```powershell
 cd lab3
+$env:EXPENSE_SPLIT_MIGRATION_MYSQL = "Server=localhost;Port=3306;Database=expense_split;User ID=expense_split_app;Password=<your-password>;"
 
 dotnet ef database update `
   --project src/ExpenseSplit.Infrastructure/ExpenseSplit.Infrastructure.csproj `
@@ -91,7 +94,7 @@ The generated script is not idempotent. Run it once against a new database, or p
 
 ## Verify
 
-After applying the initial migration, `__EFMigrationsHistory` should contain only `InitialMySqlSchema`. The database should contain 26 application tables. `user_accounts.ActiveNormalizedUsername` is unique for non-Closed accounts and `NULL` for Closed accounts, so completed account closure releases the username without deleting the historical user. `ledger_memberships` represents one join tenure and allows only one Active membership per ledger and user. Lifecycle holds and ownership transfers are persisted in their own tables. All ledger-scoped child tables use `(LedgerId, business ID)` composite foreign keys to prevent cross-ledger references.
+After applying the initial migration, `__EFMigrationsHistory` should contain only `20261129115716_InitialMySqlSchema`. The database should contain 26 application tables. `user_accounts.ActiveNormalizedUsername` is unique for non-Closed accounts and `NULL` for Closed accounts, so completed account closure releases the username without deleting the historical user. `ledger_memberships` represents one join tenure and allows only one Active membership per ledger and user. `ledger_deletion_requests` contains `IdempotencyKey` and `CancellationIdempotencyKey` with unique composite indexes. Lifecycle holds and ownership transfers are persisted in their own tables. All ledger-scoped child tables use `(LedgerId, business ID)` composite foreign keys to prevent cross-ledger references.
 
 ## Run MySQL Constraint Tests
 

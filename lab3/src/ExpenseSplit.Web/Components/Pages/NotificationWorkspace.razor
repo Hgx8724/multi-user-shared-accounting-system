@@ -1,0 +1,95 @@
+@inject NotificationApiClient NotificationApi
+@inject AuthSessionStore SessionStore
+@inject NavigationManager Navigation
+
+<section class="ledger-page notification-page" aria-labelledby="notification-title">
+	<header class="ledger-page-header">
+		<div>
+			<p class="ledger-kicker">消息中心</p>
+			<h1 id="notification-title">通知</h1>
+			<p class="ledger-description">邀请、成员权限变化和账本管理通知会显示在这里。</p>
+		</div>
+	</header>
+	@if (isLoading)
+	{
+		<div class="ledger-state" role="status">正在加载通知...</div>
+	}
+	else if (loadError is not null)
+	{
+		<div class="ledger-state ledger-state-error" role="alert">
+			<span>@loadError</span>
+			<button type="button" class="ledger-secondary-button" @onclick="LoadAsync">重试</button>
+		</div>
+	}
+	else if (notifications.Count == 0)
+	{
+		<div class="ledger-empty-state">
+			<h2>暂无通知</h2>
+			<p>有新的账本邀请或成员变更时，会在这里显示。</p>
+		</div>
+	}
+	else
+	{
+		<div class="notification-list">
+			@foreach (var notification in notifications)
+			{
+				<article class="notification-item @(notification.IsRead ? string.Empty : "unread")" @key="notification.Id">
+					<span class="notification-dot" aria-hidden="true"></span>
+					<div class="notification-content">
+						<p>@notification.Content</p>
+						<span>@notification.CreatedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm") · @TypeLabel(notification.Type)</span>
+					</div>
+					<a href="@($"/ledgers/{notification.LedgerId}")">查看账本</a>
+				</article>
+			}
+		</div>
+	}
+</section>
+
+@code {
+	[Parameter, EditorRequired]
+	public StoredAuthSession Session { get; set; } = default!;
+
+	private List<UserNotificationResponse> notifications = [];
+	private bool isLoading = true;
+	private string? loadError;
+
+	protected override Task OnParametersSetAsync() => LoadAsync();
+
+	private async Task LoadAsync()
+	{
+		isLoading = true;
+		loadError = null;
+		var result = await NotificationApi.ListAsync(Session.SessionToken);
+		if (result.StatusCode == StatusCodes.Status401Unauthorized)
+		{
+			await SessionStore.ClearAsync();
+			Navigation.NavigateTo("/?notice=session-expired", replace: true);
+			return;
+		}
+
+		if (!result.Succeeded || result.Value is null)
+		{
+			loadError = result.Error?.Message ?? "无法加载通知";
+		}
+		else
+		{
+			notifications = result.Value.ToList();
+		}
+
+		isLoading = false;
+	}
+
+	private static string TypeLabel(string type) => type switch
+	{
+		"LedgerMemberInvited" => "账本邀请",
+		"LedgerDeletionRequested" => "账本删除申请",
+		"LedgerDeletionCancelled" => "账本删除已取消",
+		"LedgerDeleted" => "账本已删除",
+		"LedgerMemberRemoved" => "成员移除",
+		"LedgerMemberRoleChanged" => "角色变更",
+		"LedgerOwnershipTransferred" => "所有权移交",
+		"MemberRemarkChanged" => "成员备注",
+		_ => "账本通知"
+	};
+}

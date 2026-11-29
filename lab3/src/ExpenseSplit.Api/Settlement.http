@@ -1,0 +1,25 @@
+@baseUrl = http://localhost:5194
+@token = replace-with-access-token
+@ledgerId = 00000000-0000-0000-0000-000000000001
+@reportId = 00000000-0000-0000-0000-000000000002
+
+### Dashboard summary for current user's ledgers
+GET {{baseUrl}}/api/settlements/dashboard
+Authorization: Bearer {{token}}
+
+### Preview unsettled entries and suggested offline transfers
+GET {{baseUrl}}/api/ledgers/{{ledgerId}}/settlement-preview
+Authorization: Bearer {{token}}
+
+### Generate a full settlement report (admin/owner only)
+POST {{baseUrl}}/api/ledgers/{{ledgerId}}/settlements
+Authorization: Bearer {{token}}
+Idempotency-Key: demo-settlement-20261124-001
+
+### List historical reports
+GET {{baseUrl}}/api/ledgers/{{ledgerId}}/settlements
+Authorization: Bearer {{token}}
+
+### Get one settlement report
+GET {{baseUrl}}/api/ledgers/{{ledgerId}}/settlements/{{reportId}}
+Authorization: Bearer {{token}}

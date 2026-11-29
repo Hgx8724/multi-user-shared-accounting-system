@@ -1,0 +1,971 @@
+@inject LedgerApiClient LedgerApi
+@inject AuthSessionStore SessionStore
+@inject NavigationManager Navigation
+
+<section class="ledger-page" aria-labelledby="ledger-detail-title">
+	<a class="ledger-back-link" href="/ledgers">← 返回我的账本</a>
+	@if (isLoading)
+	{
+		<div class="ledger-state" role="status">正在加载账本成员...</div>
+	}
+	else if (loadError is not null)
+	{
+		<div class="ledger-state ledger-state-error" role="alert">
+			<span>@loadError</span>
+			<button type="button" class="ledger-secondary-button" @onclick="LoadAsync">重试</button>
+		</div>
+	}
+	else if (ledger is not null)
+	{
+		<header class="ledger-page-header member-workspace-header">
+			<div>
+				<p class="ledger-kicker">账本工作区 · @RoleLabel(ledger.Role)</p>
+				<h1 id="ledger-detail-title">@ledger.Name</h1>
+				<p class="ledger-description">管理共同记账成员；成员移除不会删除历史账目和未结算份额。</p>
+			</div>
+			@if (activeTab == "Entries")
+			{
+				<div class="ledger-header-actions">
+					@if (CanCreateEntry)
+					{
+						<button type="button" class="ledger-primary-button" @onclick="OpenNewEntry">新增账目</button>
+					}
+					@if (isOwner && ledger.Status is "Active" or "Archived")
+					{
+						<button type="button" class="member-danger-button" disabled="@isWorking" @onclick="AskToDeleteLedger">删除账本</button>
+					}
+					else if (isOwner && isDeletionCooldownActive)
+					{
+						<button type="button" class="ledger-secondary-button" disabled="@isWorking" @onclick="AskToCancelLedgerDeletion">取消删除</button>
+					}
+					else if (isOwner && ledger.Status == "PendingDeletion")
+					{
+						<span class="ledger-deletion-status">删除冷静期已结束，正在处理</span>
+					}
+				</div>
+			}
+			else if (activeTab == "Members" && CanInvite)
+			{
+				<button type="button" class="ledger-primary-button" @onclick="OpenInviteDialog">邀请成员</button>
+			}
+			else if (activeTab == "Members" && ledger is not null && !isOwner && ledger.Status is "Active" or "Archived")
+			{
+				<button type="button" class="member-danger-button" disabled="@isWorking" @onclick="AskToLeave">退出账本</button>
+			}
+		</header>
+
+		<nav class="ledger-subnav" aria-label="账本功能">
+			<button type="button" class="@(activeTab == "Entries" ? "active" : string.Empty)" @onclick="SelectEntriesTab">账目</button>
+			<button type="button" class="@(activeTab == "Members" ? "active" : string.Empty)" @onclick="SelectMembersTab">成员管理</button>
+			<button type="button" class="@(activeTab == "Approvals" ? "active" : string.Empty)" disabled="@(!CanReview)" @onclick="SelectApprovalsTab">审批 @if (pendingApprovals.Count > 0) { <span class="approval-count">@pendingApprovals.Count</span> }</button>
+			<span class="disabled" title="审计功能将在后续版本接入">审计</span>
+		</nav>
+
+		@if (activeTab == "Entries")
+		{
+			<div class="entry-toolbar">
+				<div>
+					<h2>账目</h2>
+					<p>@entries.Count 条记录（最多加载 500 条）</p>
+				</div>
+				<div class="entry-filters">
+					<select aria-label="按状态筛选" value="@entryStatusFilter" @onchange="OnStatusFilterChangedAsync">
+						<option value="">全部状态</option><option value="Pending">待审核</option><option value="Active">生效</option><option value="Settled">已结清</option><option value="Rejected">已驳回</option><option value="Revoked">已撤销</option>
+					</select>
+					<select aria-label="按类别筛选" value="@entryCategoryFilter" @onchange="OnCategoryFilterChangedAsync">
+						<option value="">全部类别</option>
+						@foreach (var category in Categories) { <option value="@category">@CategoryLabel(category)</option> }
+					</select>
+				</div>
+			</div>
+			@if (entryLoadError is not null)
+			{
+				<div class="ledger-state ledger-state-error" role="alert"><span>@entryLoadError</span><button type="button" class="ledger-secondary-button" @onclick="LoadEntriesAsync">重试</button></div>
+			}
+			else if (entries.Count == 0)
+			{
+				<div class="ledger-empty-state entry-empty"><h2>暂无匹配账目</h2><p>创建第一笔账目，或调整筛选条件。</p></div>
+			}
+			else
+			{
+				<div class="entry-card-list">
+					@foreach (var entry in entries)
+					{
+						<article class="entry-card" @key="entry.Id">
+							<div class="entry-card-main">
+								<div class="entry-card-heading">
+									<div class="entry-card-title">
+										<h3>@entry.Purpose</h3>
+										<span class="entry-status status-@entry.Status.ToLowerInvariant()">@StatusLabel(entry.Status)</span>
+									</div>
+									<span class="entry-card-amount">@FormatCurrency(entry.Amount)</span>
+								</div>
+								<div class="entry-card-meta">
+									<span>@CategoryLabel(entry.Category)</span>
+									<span>垫付人：@(entry.Payments.FirstOrDefault()?.DisplayName ?? entry.CreatorName)</span>
+									<time datetime="@entry.OccurredAtUtc.ToString("O")">@entry.OccurredAtUtc.ToLocalTime().ToString("yyyy-MM-dd")</time>
+								</div>
+								<p class="entry-card-creator">由 @entry.CreatorName 记录</p>
+							</div>
+							<button type="button" class="entry-detail-button" @onclick="() => OpenEntryDetail(entry)">详情</button>
+						</article>
+					}
+				</div>
+			}
+		}
+		else if (activeTab == "Approvals")
+		{
+			<div class="entry-toolbar"><div><h2>待审核申请</h2><p>@pendingApprovals.Count 项待处理</p></div></div>
+			@if (!CanReview)
+			{
+				<div class="ledger-state ledger-state-error" role="alert">只有管理员及所有者可以审批账目。</div>
+			}
+			else if (pendingApprovals.Count == 0)
+			{
+				<div class="ledger-empty-state entry-empty"><h2>没有待审核申请</h2><p>成员提交的账目申请会显示在这里。</p></div>
+			}
+			else
+			{
+				<div class="approval-list">
+					@foreach (var approval in pendingApprovals)
+					{
+						<article class="approval-card" @key="approval.Id">
+							<div class="approval-card-header">
+								<div class="approval-card-title">
+									<span class="entry-status status-pending">@(approval.RequestType == "CreateEntry" ? "新增申请" : "修改申请")</span>
+									<h3>@(approval.ProposedEntry?.Purpose ?? "账目申请")</h3>
+								</div>
+								<strong class="approval-card-amount">@FormatCurrency(approval.ProposedEntry?.Amount ?? 0)</strong>
+							</div>
+							<div class="approval-card-meta">
+								<span>@approval.ApplicantName 提交</span>
+								@if (approval.ProposedEntry is { } proposedEntry)
+								{
+									<span>@CategoryLabel(proposedEntry.Category)</span>
+								}
+								<time datetime="@approval.SubmittedAtUtc.ToString("O")">@approval.SubmittedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</time>
+							</div>
+							@if (approval.ProposedEntry is { } proposed)
+							{
+								<p class="approval-remark"><span>备注</span>@(string.IsNullOrWhiteSpace(proposed.Remark) ? "无备注" : proposed.Remark)</p>
+							}
+							<label class="visually-hidden" for="review-remark-@approval.Id">审核意见（驳回时可填写）</label>
+							<input id="review-remark-@approval.Id" class="review-remark-input" maxlength="500" placeholder="审核意见（驳回时可填写）" @bind="approvalRemark" @bind:event="oninput" />
+							<div class="approval-actions">
+								<button type="button" class="approval-reject-button" disabled="@isReviewing" @onclick="() => ReviewAsync(approval, false)">驳回</button>
+								<button type="button" class="approval-approve-button" disabled="@isReviewing" @onclick="() => ReviewAsync(approval, true)">批准</button>
+							</div>
+						</article>
+					}
+				</div>
+			}
+		}
+		else
+		{
+			<div class="member-list-heading"><div><h2>成员</h2><p>@members.Count 位有效成员</p></div></div>
+			<div class="member-list">
+			@foreach (var member in members)
+			{
+				<article class="member-row" @key="member.MembershipId">
+					<div class="member-identity">
+						<span class="member-avatar" aria-hidden="true">@Avatar(member)</span>
+						<div>
+							<strong>@DisplayName(member)</strong>
+							<span class="member-username">@@@member.Username · 加入于 @member.JoinedAtUtc.ToLocalTime().ToString("yyyy-MM-dd")</span>
+						</div>
+					</div>
+					<span class="ledger-role-badge">@RoleLabel(member.Role)</span>
+					@if (ledger is { Status: "Active", Role: "Owner" } && member.UserId != Session.UserId && member.Role != "Owner")
+					{
+						<label class="member-role-control">
+							<span class="visually-hidden">调整 @DisplayName(member) 的角色</span>
+							<select value="@member.Role" disabled="@isWorking" @onchange="args => ChangeRoleAsync(member, args.Value?.ToString())">
+								<option value="Admin">管理员</option>
+								<option value="Member">普通成员</option>
+								<option value="Viewer">只读访客</option>
+							</select>
+						</label>
+					}
+					<div class="member-row-actions">
+						@if (CanRemove(member))
+						{
+							<button type="button" class="member-danger-button" disabled="@isWorking" @onclick="() => AskToRemove(member)">移除</button>
+						}
+						@if (ledger is { Status: "Active", Role: "Owner" } && member.UserId != Session.UserId && member.Role != "Owner")
+						{
+							<button type="button" class="member-action-button" disabled="@isWorking" @onclick="() => AskToTransfer(member)">移交所有权</button>
+						}
+					</div>
+				</article>
+			}
+			</div>
+		}
+	}
+
+	@if (notice is not null)
+	{
+		<p class="ledger-notice" role="status">@notice</p>
+	}
+</section>
+
+@if (isInviteDialogOpen)
+{
+	<div class="ledger-dialog-backdrop" role="presentation" @onclick="CloseInviteDialog">
+		<section class="ledger-dialog member-dialog" role="dialog" aria-modal="true" aria-labelledby="invite-member-title" @onclick:stopPropagation="true">
+			<header class="ledger-dialog-header">
+				<div><p class="ledger-kicker">成员管理</p><h2 id="invite-member-title">邀请成员</h2></div>
+				<button type="button" class="ledger-dialog-close" aria-label="关闭" @onclick="CloseInviteDialog">×</button>
+			</header>
+			<p class="ledger-dialog-description">输入用户名进行匹配搜索。邀请成功后成员立即加入并收到站内通知。</p>
+			<form class="member-search-form" @onsubmit="SearchCandidatesAsync" @onsubmit:preventDefault>
+				<label class="ledger-name-field" for="member-search">用户名</label>
+				<div class="member-search-row">
+					<input id="member-search" class="ledger-name-input" maxlength="32" autocomplete="off" placeholder="至少输入 2 个字符" @bind="searchQuery" @bind:event="oninput" />
+					<button type="submit" class="ledger-secondary-button" disabled="@isSearching">@(isSearching ? "搜索中..." : "搜索")</button>
+				</div>
+			</form>
+			@if (searchError is not null)
+			{
+				<p class="ledger-field-error" role="alert">@searchError</p>
+			}
+			@if (candidates.Count > 0)
+			{
+				<div class="candidate-list" role="listbox" aria-label="搜索结果">
+					@foreach (var candidate in candidates)
+					{
+						<button type="button" class="candidate-option @(selectedCandidate?.UserId == candidate.UserId ? "selected" : string.Empty)" @onclick="() => SelectCandidate(candidate)">
+							<span>@candidate.Username</span><span>@(selectedCandidate?.UserId == candidate.UserId ? "已选择" : "选择")</span>
+						</button>
+					}
+				</div>
+			}
+			else if (hasSearched && searchError is null)
+			{
+				<p class="member-empty-result">没有找到可邀请的活跃用户。</p>
+			}
+			@if (selectedCandidate is not null)
+			{
+				<label class="ledger-name-field" for="invite-role">加入角色</label>
+				<select id="invite-role" class="ledger-name-input member-role-select" @bind="inviteRole">
+					@if (isOwner)
+					{
+						<option value="Admin">管理员</option>
+					}
+					<option value="Member">普通成员</option>
+					<option value="Viewer">只读访客</option>
+				</select>
+			}
+			@if (dialogError is not null)
+			{
+				<p class="ledger-create-error" role="alert">@dialogError</p>
+			}
+			<footer class="ledger-dialog-actions">
+				<button type="button" class="ledger-secondary-button" disabled="@isWorking" @onclick="CloseInviteDialog">取消</button>
+				<button type="button" class="ledger-primary-button" disabled="@(isWorking || selectedCandidate is null)" @onclick="InviteSelectedAsync">@(isWorking ? "正在邀请..." : "立即邀请")</button>
+			</footer>
+		</section>
+	</div>
+}
+
+@if (confirmAction is not null && (actionTarget is not null || confirmAction is "delete-ledger" or "cancel-ledger-deletion"))
+{
+	<div class="ledger-dialog-backdrop" role="presentation" @onclick="CloseConfirmation">
+		<section class="ledger-dialog" role="alertdialog" aria-modal="true" aria-labelledby="member-confirm-title" @onclick:stopPropagation="true">
+			<header class="ledger-dialog-header">
+				<div><p class="ledger-kicker">请确认操作</p><h2 id="member-confirm-title">@(confirmAction switch { "remove" => "移除成员", "leave" => "退出账本", "delete-ledger" => "删除账本", "cancel-ledger-deletion" => "取消删除", _ => "移交所有权" })</h2></div>
+				<button type="button" class="ledger-dialog-close" aria-label="关闭" @onclick="CloseConfirmation">×</button>
+			</header>
+			<p class="ledger-dialog-description">
+				@if (confirmAction == "remove")
+				{
+					<span>确定移除 @DisplayName(actionTarget!)？历史账目和未结算份额会保留。</span>
+				}
+				else if (confirmAction == "leave")
+				{
+					<span>确定退出“@ledger?.Name”吗？退出后将无法访问该账本，但历史账目和未结算份额会保留。</span>
+				}
+				else if (confirmAction == "delete-ledger")
+				{
+					<span>确定申请删除“@ledger?.Name”吗？账本将在 7 天冷静期后逻辑删除，期间可以取消；不会立即物理删除历史数据。</span>
+				}
+				else if (confirmAction == "cancel-ledger-deletion")
+				{
+					<span>确定取消“@ledger?.Name”的删除请求并恢复使用吗？</span>
+				}
+				else
+				{
+					<span>确定将账本所有权移交给 @DisplayName(actionTarget!)？对方将成为所有者，你将降为管理员。</span>
+				}
+			</p>
+			@if (dialogError is not null)
+			{
+				<p class="ledger-create-error" role="alert">@dialogError</p>
+			}
+			<footer class="ledger-dialog-actions">
+				<button type="button" class="ledger-secondary-button" disabled="@isWorking" @onclick="CloseConfirmation">取消</button>
+				<button type="button" class="@(confirmAction is "remove" or "leave" or "delete-ledger" ? "member-danger-button" : "ledger-primary-button")" disabled="@isWorking" @onclick="ConfirmActionAsync">@(isWorking ? "处理中..." : "确认")</button>
+			</footer>
+		</section>
+	</div>
+}
+
+@if (isEntryDialogOpen)
+{
+	<div class="ledger-dialog-backdrop" role="presentation" @onclick="CloseEntryEditor">
+		<section class="ledger-dialog expense-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="expense-editor-title" @onclick:stopPropagation="true">
+			<header class="ledger-dialog-header">
+				<div><p class="ledger-kicker">@(editingEntryId is null ? "记录一笔共同开销" : "更新账目信息")</p><h2 id="expense-editor-title">@(editingEntryId is null ? "新增账目" : "编辑账目")</h2></div>
+				<button type="button" class="ledger-dialog-close" aria-label="关闭" @onclick="CloseEntryEditor">×</button>
+			</header>
+			<p class="ledger-dialog-description">垫付人固定为当前登录用户。普通成员提交后进入待审核，管理员及所有者直接生效。</p>
+			<form @onsubmit="SaveEntryAsync" @onsubmit:preventDefault>
+				<div class="expense-form-grid">
+					<div class="expense-form-wide"><label class="ledger-name-field" for="expense-purpose">用途</label><input id="expense-purpose" class="ledger-name-input" maxlength="200" required @bind="entryPurpose" @bind:event="oninput" /></div>
+					<div><label class="ledger-name-field" for="expense-amount">金额（元）</label><input id="expense-amount" class="ledger-name-input" type="number" min="0.01" step="0.01" required @bind="entryAmount" /></div>
+					<div><label class="ledger-name-field" for="expense-date">发生时间</label><input id="expense-date" class="ledger-name-input" type="datetime-local" required @bind="entryOccurredAt" @bind:format="yyyy-MM-ddTHH:mm" /></div>
+					<div><label class="ledger-name-field" for="expense-category">类别</label><select id="expense-category" class="ledger-name-input" @bind="entryCategory">@foreach (var category in Categories) { <option value="@category">@CategoryLabel(category)</option> }</select></div>
+					<div><label class="ledger-name-field" for="expense-split-method">分摊方式</label><select id="expense-split-method" class="ledger-name-input" @bind="entrySplitMethod"><option value="Average">平均分摊</option><option value="Manual">手工分摊</option></select></div>
+					<div class="expense-form-wide"><label class="ledger-name-field">分摊成员</label><div class="participant-picker">
+						@foreach (var participant in selectableParticipants)
+						{
+							<label class="participant-option"><input type="checkbox" checked="@participant.IsSelected" @onchange="args => SetParticipant(participant, args.Value)" /><span>@DisplayName(participant.Member) · @RoleLabel(participant.Member.Role)</span>
+							@if (entrySplitMethod == "Manual" && participant.IsSelected) { <input class="participant-amount" type="number" min="0.01" step="0.01" aria-label="@DisplayName(participant.Member) 的分摊金额" @bind="participant.Amount" /> }
+							</label>
+						}
+					</div></div>
+					<div class="expense-form-wide"><label class="ledger-name-field" for="expense-remark">备注（可选）</label><textarea id="expense-remark" class="ledger-name-input expense-remark" maxlength="500" @bind="entryRemark" @bind:event="oninput"></textarea></div>
+				</div>
+				<p class="split-preview">分摊合计：@FormatCurrency(SelectedShareTotal) / @FormatCurrency(entryAmount)</p>
+				@if (entryFormError is not null) { <p class="ledger-create-error" role="alert">@entryFormError</p> }
+				<footer class="ledger-dialog-actions"><button type="button" class="ledger-secondary-button" disabled="@isSavingEntry" @onclick="CloseEntryEditor">取消</button><button type="submit" class="ledger-primary-button" disabled="@isSavingEntry">@(isSavingEntry ? "正在提交..." : editingEntryId is null ? "提交账目" : "提交修改")</button></footer>
+			</form>
+		</section>
+	</div>
+}
+
+@if (detailEntry is not null)
+{
+	<div class="ledger-dialog-backdrop" role="presentation" @onclick="CloseEntryDetail">
+		<section class="ledger-dialog expense-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="expense-detail-title" @onclick:stopPropagation="true">
+			<header class="ledger-dialog-header"><div><p class="ledger-kicker">账目详情 · @StatusLabel(detailEntry.Status)</p><h2 id="expense-detail-title">@detailEntry.Purpose</h2></div><button type="button" class="ledger-dialog-close" aria-label="关闭" @onclick="CloseEntryDetail">×</button></header>
+			<div class="expense-detail-summary"><strong>@FormatCurrency(detailEntry.Amount)</strong><span>@CategoryLabel(detailEntry.Category) · @detailEntry.OccurredAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span></div>
+			<dl class="expense-detail-fields"><dt>创建人</dt><dd>@detailEntry.CreatorName</dd><dt>垫付人</dt><dd>@string.Join("、", detailEntry.Payments.Select(x => $"{x.DisplayName} {FormatCurrency(x.Amount)}"))</dd><dt>分摊成员</dt><dd>@(detailEntry.Shares.Count == 0 ? "申请待审核后生成分摊快照" : string.Join("、", detailEntry.Shares.Select(x => $"{x.DisplayName} {FormatCurrency(x.Amount)}")))</dd><dt>备注</dt><dd>@(string.IsNullOrWhiteSpace(detailEntry.Remark) ? "无" : detailEntry.Remark)</dd></dl>
+			@if (detailEntry.Approvals.Count > 0)
+			{
+				<h3 class="expense-section-title">审核记录</h3>
+				@foreach (var approval in detailEntry.Approvals)
+				{
+					<div class="expense-timeline-item"><strong>@(approval.RequestType == "CreateEntry" ? "新增申请" : "修改申请") · @ApprovalStatusLabel(approval.Status)</strong><span>@approval.ApplicantName · @approval.SubmittedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>@if (!string.IsNullOrWhiteSpace(approval.ReviewRemark)) { <small>@approval.ReviewRemark</small> }</div>
+				}
+			}
+			@if (detailEntry.Changes.Count > 0)
+			{
+				<h3 class="expense-section-title">修改历史</h3>
+				@foreach (var change in detailEntry.Changes)
+				{
+					<div class="expense-timeline-item"><strong>@change.OperatorName · @change.ChangedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</strong><small>变更前：@change.BeforeSnapshot</small><small>变更后：@change.AfterSnapshot</small></div>
+				}
+			}
+			<footer class="ledger-dialog-actions">
+				@if (CanEdit(detailEntry)) { <button type="button" class="ledger-secondary-button" @onclick="() => OpenEditEntry(detailEntry)">@(CanReview ? "编辑账目" : "申请修改")</button> }
+				@if (CanWithdraw(detailEntry)) { <button type="button" class="member-danger-button" disabled="@isWorking" @onclick="() => WithdrawEntryAsync(detailEntry)">撤回申请</button> }
+				<button type="button" class="ledger-secondary-button" @onclick="CloseEntryDetail">关闭</button>
+			</footer>
+		</section>
+	</div>
+}
+
+@code {
+	[Parameter, EditorRequired]
+	public Guid LedgerId { get; set; }
+
+	[Parameter, EditorRequired]
+	public StoredAuthSession Session { get; set; } = default!;
+
+	private LedgerSummaryResponse? ledger;
+	private List<LedgerMemberResponse> members = [];
+	private List<LedgerMemberCandidateResponse> candidates = [];
+	private LedgerMemberCandidateResponse? selectedCandidate;
+	private LedgerMemberResponse? actionTarget;
+	private ExpenseEntryResponse? detailEntry;
+	private List<ExpenseEntryResponse> entries = [];
+	private List<ExpenseApprovalResponse> pendingApprovals = [];
+	private List<EntryParticipantSelection> selectableParticipants = [];
+	private Guid? editingEntryId;
+	private string activeTab = "Entries";
+	private string entryStatusFilter = string.Empty;
+	private string entryCategoryFilter = string.Empty;
+	private string entryPurpose = string.Empty;
+	private string entryCategory = "Other";
+	private string entrySplitMethod = "Average";
+	private string entryRemark = string.Empty;
+	private string approvalRemark = string.Empty;
+	private decimal entryAmount;
+	private DateTime entryOccurredAt = DateTime.Now;
+	private string? entryLoadError;
+	private string? entryFormError;
+	private string? loadError;
+	private string? notice;
+	private string? searchError;
+	private string? dialogError;
+	private string? confirmAction;
+	private string? actionIdempotencyKey;
+	private string searchQuery = string.Empty;
+	private string inviteRole = "Member";
+	private bool isLoading = true;
+	private bool isSearching;
+	private bool isWorking;
+	private bool isInviteDialogOpen;
+	private bool isEntryDialogOpen;
+	private bool isEntryDetailLoading;
+	private bool isSavingEntry;
+	private bool isReviewing;
+	private bool hasSearched;
+
+	private static readonly string[] Categories = ["Rent", "Food", "Transport", "Shopping", "Entertainment", "Travel", "Medical", "Education", "Other"];
+	private bool isOwner => ledger?.Role == "Owner";
+	private bool isDeletionCooldownActive => ledger is
+		{ Status: "PendingDeletion", DeletionScheduledAtUtc: { } scheduledAt }
+		&& scheduledAt > DateTime.UtcNow;
+	private bool CanInvite => ledger is { Status: "Active", Role: "Owner" };
+	private bool CanReview => ledger is { Status: "Active", Role: "Owner" or "Admin" };
+	private bool CanCreateEntry => ledger is { Status: "Active", Role: "Owner" or "Admin" or "Member" };
+	private Guid? MyMembershipId => members.FirstOrDefault(x => x.UserId == Session.UserId)?.MembershipId;
+	private decimal SelectedShareTotal => entrySplitMethod == "Manual"
+		? selectableParticipants.Where(x => x.IsSelected).Sum(x => x.Amount)
+		: entryAmount;
+	private decimal ManualShareSum => selectableParticipants.Where(x => x.IsSelected).Sum(x => x.Amount);
+
+	protected override Task OnParametersSetAsync() => LoadAsync();
+
+	private async Task LoadAsync()
+	{
+		isLoading = true;
+		loadError = null;
+		var ledgersResult = await LedgerApi.ListAsync(Session.SessionToken);
+		if (await HandleUnauthorizedAsync(ledgersResult.StatusCode)) return;
+		if (!ledgersResult.Succeeded || ledgersResult.Value is null)
+		{
+			loadError = ledgersResult.Error?.Message ?? "无法加载账本";
+			isLoading = false;
+			return;
+		}
+
+		ledger = ledgersResult.Value.SingleOrDefault(x => x.Id == LedgerId);
+		if (ledger is null)
+		{
+			loadError = "账本不存在、已不可用或你无权访问。";
+			isLoading = false;
+			return;
+		}
+
+		var membersResult = await LedgerApi.ListMembersAsync(Session.SessionToken, LedgerId);
+		if (await HandleUnauthorizedAsync(membersResult.StatusCode)) return;
+		if (!membersResult.Succeeded || membersResult.Value is null)
+		{
+			loadError = membersResult.Error?.Message ?? "无法加载账本成员";
+		}
+		else
+		{
+			members = membersResult.Value.ToList();
+			selectableParticipants = members
+				.Where(x => x.Role != "Viewer")
+				.Select(x => new EntryParticipantSelection(x))
+				.ToList();
+		}
+
+		isLoading = false;
+		if (loadError is null)
+		{
+			await LoadEntriesAsync();
+			if (CanReview) await LoadApprovalsAsync();
+		}
+	}
+
+	private async Task LoadEntriesAsync()
+	{
+		entryLoadError = null;
+		var result = await LedgerApi.ListEntriesAsync(
+			Session.SessionToken,
+			LedgerId,
+			string.IsNullOrEmpty(entryStatusFilter) ? null : entryStatusFilter,
+			string.IsNullOrEmpty(entryCategoryFilter) ? null : entryCategoryFilter);
+		if (await HandleUnauthorizedAsync(result.StatusCode)) return;
+		if (!result.Succeeded || result.Value is null)
+		{
+			entryLoadError = result.Error?.Message ?? "无法加载账目";
+			return;
+		}
+
+		entries = result.Value.ToList();
+	}
+
+	private async Task LoadApprovalsAsync()
+	{
+		var result = await LedgerApi.ListApprovalsAsync(Session.SessionToken, LedgerId);
+		if (await HandleUnauthorizedAsync(result.StatusCode)) return;
+		if (!result.Succeeded || result.Value is null)
+		{
+			notice = result.Error?.Message ?? "无法加载待审核申请";
+			return;
+		}
+
+		pendingApprovals = result.Value.ToList();
+	}
+
+	private Task SelectEntriesTab() => SelectTabAsync("Entries");
+	private Task SelectMembersTab() => SelectTabAsync("Members");
+	private Task SelectApprovalsTab() => SelectTabAsync("Approvals");
+
+	private async Task SelectTabAsync(string tab)
+	{
+		activeTab = tab;
+		if (tab == "Approvals" && CanReview) await LoadApprovalsAsync();
+	}
+
+	private async Task OnStatusFilterChangedAsync(ChangeEventArgs args)
+	{
+		entryStatusFilter = args.Value?.ToString() ?? string.Empty;
+		await LoadEntriesAsync();
+	}
+
+	private async Task OnCategoryFilterChangedAsync(ChangeEventArgs args)
+	{
+		entryCategoryFilter = args.Value?.ToString() ?? string.Empty;
+		await LoadEntriesAsync();
+	}
+
+	private async Task OpenEntryDetail(ExpenseEntryResponse entry)
+	{
+		isEntryDetailLoading = true;
+		var result = await LedgerApi.GetEntryAsync(Session.SessionToken, LedgerId, entry.Id);
+		if (await HandleUnauthorizedAsync(result.StatusCode)) return;
+		isEntryDetailLoading = false;
+		if (!result.Succeeded || result.Value is null)
+		{
+			notice = result.Error?.Message ?? "无法加载账目详情";
+			return;
+		}
+
+		detailEntry = result.Value;
+	}
+
+	private async Task OpenOnEnterAsync(KeyboardEventArgs args, ExpenseEntryResponse entry)
+	{
+		if (args.Key is "Enter" or " ") await OpenEntryDetail(entry);
+	}
+
+	private void OpenNewEntry()
+	{
+		editingEntryId = null;
+		entryPurpose = string.Empty;
+		entryAmount = 0;
+		entryOccurredAt = DateTime.Now;
+		entryCategory = "Other";
+		entrySplitMethod = "Average";
+		entryRemark = string.Empty;
+		entryFormError = null;
+		foreach (var participant in selectableParticipants)
+		{
+			participant.IsSelected = participant.Member.UserId == Session.UserId;
+			participant.Amount = 0;
+		}
+		isEntryDialogOpen = true;
+	}
+
+	private void OpenEditEntry(ExpenseEntryResponse entry)
+	{
+		if (!CanEdit(entry)) return;
+		editingEntryId = entry.Id;
+		entryPurpose = entry.Purpose;
+		entryAmount = entry.Amount;
+		entryOccurredAt = entry.OccurredAtUtc.ToLocalTime().DateTime;
+		entryCategory = entry.Category;
+		entrySplitMethod = entry.SplitMethod ?? "Average";
+		entryRemark = entry.Remark ?? string.Empty;
+		entryFormError = null;
+		foreach (var participant in selectableParticipants)
+		{
+			var share = entry.Shares.FirstOrDefault(x => x.MembershipId == participant.Member.MembershipId);
+			participant.IsSelected = share is not null;
+			participant.Amount = share?.Amount ?? 0;
+		}
+		detailEntry = null;
+		isEntryDialogOpen = true;
+	}
+
+	private void SetParticipant(EntryParticipantSelection participant, object? value)
+	{
+		participant.IsSelected = value is bool selected && selected;
+		if (!participant.IsSelected) participant.Amount = 0;
+	}
+
+	private async Task SaveEntryAsync()
+	{
+		entryFormError = null;
+		var selected = selectableParticipants.Where(x => x.IsSelected).ToList();
+		if (selected.Count == 0)
+		{
+			entryFormError = "至少选择一位分摊成员。";
+			return;
+		}
+		if (entryAmount < 0.01m || decimal.Round(entryAmount, 2) != entryAmount)
+		{
+			entryFormError = "金额必须至少为 0.01 元，且精确到分。";
+			return;
+		}
+		if (entrySplitMethod == "Manual"
+			&& (selected.Any(x => x.Amount <= 0 || decimal.Round(x.Amount, 2) != x.Amount)
+				|| selected.Sum(x => x.Amount) != entryAmount))
+		{
+			entryFormError = "每位成员的手工分摊金额必须大于 0、精确到分，且合计等于账目金额。";
+			return;
+		}
+
+		isSavingEntry = true;
+		var request = new SaveExpenseEntryRequest
+		{
+			Purpose = entryPurpose,
+			OccurredAtUtc = new DateTimeOffset(entryOccurredAt).ToUniversalTime(),
+			Category = entryCategory,
+			Amount = entryAmount,
+			Remark = entryRemark,
+			SplitMethod = entrySplitMethod,
+			ParticipantMembershipIds = selected.Select(x => x.Member.MembershipId).ToArray(),
+			ManualShares = entrySplitMethod == "Manual"
+				? selected.Select(x => new ManualSplitShareRequest(x.Member.MembershipId, x.Amount)).ToArray()
+				: []
+		};
+		var result = await LedgerApi.SaveEntryAsync(Session.SessionToken, LedgerId, editingEntryId, request);
+		if (await HandleUnauthorizedAsync(result.StatusCode)) return;
+		isSavingEntry = false;
+		if (!result.Succeeded || result.Value is null)
+		{
+			entryFormError = result.Error?.Message ?? "提交账目失败";
+			return;
+		}
+
+		isEntryDialogOpen = false;
+		notice = result.Value.Status == "Pending"
+			? "申请已提交，等待管理员审核。"
+			: editingEntryId is null ? "账目已创建并生效。" : "账目已更新并生效。";
+		await LoadEntriesAsync();
+		if (CanReview) await LoadApprovalsAsync();
+	}
+
+	private void CloseEntryEditor()
+	{
+		if (!isSavingEntry) isEntryDialogOpen = false;
+	}
+
+	private void CloseEntryDetail() => detailEntry = null;
+
+	private bool CanEdit(ExpenseEntryResponse entry) =>
+		CanCreateEntry
+		&& entry.Status == "Active"
+		&& !entry.Approvals.Any(x => x.Status == "Pending" && x.RequestType == "UpdateEntry");
+
+	private bool CanWithdraw(ExpenseEntryResponse entry) =>
+		MyMembershipId is { } ownMembershipId
+		&& entry.Approvals.Any(x => x.Status == "Pending" && x.ApplicantMembershipId == ownMembershipId);
+
+	private async Task WithdrawEntryAsync(ExpenseEntryResponse entry)
+	{
+		isWorking = true;
+		var result = await LedgerApi.WithdrawEntryAsync(Session.SessionToken, LedgerId, entry.Id);
+		if (await HandleUnauthorizedAsync(result.StatusCode)) return;
+		isWorking = false;
+		if (!result.Succeeded)
+		{
+			notice = result.Error?.Message ?? "撤回申请失败";
+			return;
+		}
+		CloseEntryDetail();
+		notice = "申请已撤回。";
+		await LoadEntriesAsync();
+	}
+
+	private async Task ReviewAsync(ExpenseApprovalResponse approval, bool approve)
+	{
+		isReviewing = true;
+		var result = await LedgerApi.ReviewApprovalAsync(
+			Session.SessionToken, LedgerId, approval.Id, approve, approvalRemark);
+		if (await HandleUnauthorizedAsync(result.StatusCode)) return;
+		isReviewing = false;
+		if (!result.Succeeded)
+		{
+			notice = result.Error?.Message ?? "审核操作失败";
+			return;
+		}
+
+		approvalRemark = string.Empty;
+		notice = approve ? "申请已批准，账目已生效。" : "申请已驳回，已通知申请人。";
+		await LoadApprovalsAsync();
+		await LoadEntriesAsync();
+	}
+
+	private void OpenInviteDialog()
+	{
+		searchQuery = string.Empty;
+		searchError = null;
+		dialogError = null;
+		candidates.Clear();
+		selectedCandidate = null;
+		hasSearched = false;
+		inviteRole = isOwner ? "Admin" : "Member";
+		isInviteDialogOpen = true;
+	}
+
+	private void CloseInviteDialog()
+	{
+		if (!isWorking) isInviteDialogOpen = false;
+	}
+
+	private async Task SearchCandidatesAsync()
+	{
+		searchError = null;
+		dialogError = null;
+		candidates.Clear();
+		selectedCandidate = null;
+		hasSearched = false;
+		if (searchQuery.Trim().Length < 2)
+		{
+			searchError = "请输入至少两个字符进行搜索。";
+			return;
+		}
+
+		isSearching = true;
+		var result = await LedgerApi.SearchCandidatesAsync(Session.SessionToken, LedgerId, searchQuery.Trim());
+		if (await HandleUnauthorizedAsync(result.StatusCode)) return;
+		isSearching = false;
+		hasSearched = true;
+		if (!result.Succeeded || result.Value is null)
+		{
+			searchError = result.Error?.Message ?? "搜索用户失败";
+			return;
+		}
+
+		candidates = result.Value.ToList();
+	}
+
+	private void SelectCandidate(LedgerMemberCandidateResponse candidate) => selectedCandidate = candidate;
+
+	private async Task InviteSelectedAsync()
+	{
+		if (selectedCandidate is null) return;
+		isWorking = true;
+		dialogError = null;
+		var result = await LedgerApi.InviteAsync(Session.SessionToken, LedgerId, selectedCandidate.Username, inviteRole);
+		if (await HandleUnauthorizedAsync(result.StatusCode)) return;
+		isWorking = false;
+		if (!result.Succeeded || result.Value is null)
+		{
+			dialogError = result.Error?.Message ?? "邀请成员失败";
+			return;
+		}
+
+		members.Add(result.Value);
+		notice = $"已邀请 {result.Value.Username}，成员已立即加入并收到通知。";
+		isInviteDialogOpen = false;
+	}
+
+	private async Task ChangeRoleAsync(LedgerMemberResponse member, string? role)
+	{
+		if (string.IsNullOrWhiteSpace(role) || role == member.Role) return;
+		isWorking = true;
+		var result = await LedgerApi.ChangeRoleAsync(Session.SessionToken, LedgerId, member.MembershipId, role);
+		if (await HandleUnauthorizedAsync(result.StatusCode)) return;
+		isWorking = false;
+		if (!result.Succeeded)
+		{
+			notice = result.Error?.Message ?? "调整成员角色失败";
+			await LoadAsync();
+			return;
+		}
+
+		notice = $"已将 {DisplayName(member)} 的角色调整为{RoleLabel(role)}，并发送通知。";
+		await LoadAsync();
+	}
+
+	private bool CanRemove(LedgerMemberResponse member)
+	{
+		if (ledger?.Status != "Active" || member.UserId == Session.UserId) return false;
+		if (ledger?.Role == "Owner") return member.Role != "Owner";
+		return ledger?.Role == "Admin" && member.Role is "Member" or "Viewer";
+	}
+
+	private void AskToRemove(LedgerMemberResponse member)
+	{
+		actionTarget = member;
+		confirmAction = "remove";
+		dialogError = null;
+	}
+
+	private void AskToLeave()
+	{
+		if (isOwner) return;
+		actionTarget = members.FirstOrDefault(x => x.UserId == Session.UserId);
+		if (actionTarget is null) return;
+		confirmAction = "leave";
+		dialogError = null;
+	}
+
+	private void AskToDeleteLedger()
+	{
+		confirmAction = "delete-ledger";
+		actionIdempotencyKey = Guid.NewGuid().ToString("N");
+		dialogError = null;
+	}
+
+	private void AskToCancelLedgerDeletion()
+	{
+		confirmAction = "cancel-ledger-deletion";
+		actionIdempotencyKey = Guid.NewGuid().ToString("N");
+		dialogError = null;
+	}
+
+	private void AskToTransfer(LedgerMemberResponse member)
+	{
+		actionTarget = member;
+		confirmAction = "transfer";
+		dialogError = null;
+	}
+
+	private async Task ConfirmActionAsync()
+	{
+		if (confirmAction is null) return;
+		var action = confirmAction;
+		if (action is not ("delete-ledger" or "cancel-ledger-deletion") && actionTarget is null) return;
+		isWorking = true;
+		dialogError = null;
+
+		if (action is "delete-ledger" or "cancel-ledger-deletion")
+		{
+			actionIdempotencyKey ??= Guid.NewGuid().ToString("N");
+			var result = action == "delete-ledger"
+				? await LedgerApi.RequestDeletionAsync(
+					Session.SessionToken, LedgerId, ledger!.Version, actionIdempotencyKey)
+				: await LedgerApi.CancelDeletionAsync(Session.SessionToken, LedgerId, actionIdempotencyKey);
+			if (await HandleUnauthorizedAsync(result.StatusCode)) return;
+			isWorking = false;
+			if (!result.Succeeded || result.Value is null)
+			{
+				dialogError = result.Error?.Message ?? "账本删除操作失败";
+				return;
+			}
+
+			ledger = result.Value;
+			actionIdempotencyKey = null;
+			notice = action == "delete-ledger"
+				? $"已申请删除账本，将于 {ledger.DeletionScheduledAtUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm")} 后执行。"
+				: "已取消账本删除请求，账本已恢复使用。";
+			confirmAction = null;
+			await LoadAsync();
+			return;
+		}
+
+		var isLeaving = action == "leave";
+		var resultForMember = action is "remove" or "leave"
+			? await LedgerApi.RemoveAsync(Session.SessionToken, LedgerId, actionTarget!.MembershipId)
+			: await LedgerApi.TransferOwnershipAsync(Session.SessionToken, LedgerId, actionTarget!.MembershipId);
+		if (await HandleUnauthorizedAsync(resultForMember.StatusCode)) return;
+		isWorking = false;
+		if (!resultForMember.Succeeded)
+		{
+			dialogError = resultForMember.Error?.Message ?? "操作失败";
+			return;
+		}
+
+		notice = isLeaving
+			? "已退出账本。"
+			: action == "remove"
+				? $"已移除 {DisplayName(actionTarget!)}；历史记录和未结算份额保留。"
+				: $"已将账本所有权移交给 {DisplayName(actionTarget!)}，你的角色已变更为管理员。";
+		confirmAction = null;
+		actionTarget = null;
+		if (isLeaving)
+		{
+			Navigation.NavigateTo("/ledgers");
+			return;
+		}
+
+		await LoadAsync();
+	}
+
+	private void CloseConfirmation()
+	{
+		if (!isWorking)
+		{
+			confirmAction = null;
+			actionTarget = null;
+			actionIdempotencyKey = null;
+		}
+	}
+
+	private async Task<bool> HandleUnauthorizedAsync(int statusCode)
+	{
+		if (statusCode != StatusCodes.Status401Unauthorized) return false;
+		await SessionStore.ClearAsync();
+		Navigation.NavigateTo("/?notice=session-expired", replace: true);
+		return true;
+	}
+
+	private static string DisplayName(LedgerMemberResponse member) =>
+		string.IsNullOrWhiteSpace(member.Remark) ? member.Username : member.Remark;
+
+	private static string Avatar(LedgerMemberResponse member) =>
+		DisplayName(member).Trim() is { Length: > 0 } name ? name[..1].ToUpperInvariant() : "?";
+
+	private static string RoleLabel(string role) => role switch
+	{
+		"Owner" => "所有者",
+		"Admin" => "管理员",
+		"Member" => "普通成员",
+		"Viewer" => "只读访客",
+		_ => role
+	};
+
+	private static string StatusLabel(string status) => status switch
+	{
+		"Draft" => "草稿",
+		"Pending" => "待审核",
+		"Active" => "生效",
+		"Settled" => "已结清",
+		"Rejected" => "已驳回",
+		"Revoked" => "已撤销",
+		_ => status
+	};
+
+	private static string ApprovalStatusLabel(string status) => status switch
+	{
+		"Pending" => "待审核",
+		"Approved" => "已批准",
+		"Rejected" => "已驳回",
+		"Withdrawn" => "已撤回",
+		_ => status
+	};
+
+	private static string CategoryLabel(string category) => category switch
+	{
+		"Rent" => "房租",
+		"Food" => "餐饮",
+		"Transport" => "交通",
+		"Shopping" => "购物",
+		"Entertainment" => "娱乐",
+		"Travel" => "旅行",
+		"Medical" => "医疗",
+		"Education" => "教育",
+		"Other" => "其他",
+		_ => category
+	};
+
+	private static string FormatCurrency(decimal amount) =>
+		string.Create(System.Globalization.CultureInfo.GetCultureInfo("zh-CN"), $"¥{amount:N2}");
+
+	private sealed class EntryParticipantSelection(LedgerMemberResponse member)
+	{
+		public LedgerMemberResponse Member { get; } = member;
+		public bool IsSelected { get; set; }
+		public decimal Amount { get; set; }
+	}
+}

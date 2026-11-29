@@ -1,0 +1,14 @@
+@page "/ledgers/{LedgerId:guid}"
+@rendermode InteractiveServer
+@layout WorkspaceLayout
+
+<PageTitle>账本详情 | 合账</PageTitle>
+
+<AuthenticatedPage Context="session">
+	<LedgerMemberWorkspace LedgerId="LedgerId" Session="session" />
+</AuthenticatedPage>
+
+@code {
+	[Parameter]
+	public Guid LedgerId { get; set; }
+}

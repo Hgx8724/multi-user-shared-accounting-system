@@ -14,7 +14,15 @@ internal sealed class LedgerDeletionRequestConfiguration : IEntityTypeConfigurat
         builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(16).IsRequired();
         builder.Property(x => x.Reason).HasMaxLength(500);
+        builder.Property(x => x.IdempotencyKey).HasMaxLength(64);
+        builder.Property(x => x.CancellationIdempotencyKey).HasMaxLength(64);
         builder.Property(x => x.Version).IsConcurrencyToken();
+        builder.HasIndex(x => new { x.LedgerId, x.RequestedByUserId, x.IdempotencyKey })
+            .IsUnique()
+            .HasDatabaseName("UX_ledger_deletion_requests_idempotency");
+        builder.HasIndex(x => new { x.LedgerId, x.RequestedByUserId, x.CancellationIdempotencyKey })
+            .IsUnique()
+            .HasDatabaseName("UX_ledger_deletion_requests_cancellation_idempotency");
         builder.Property<Guid?>("PendingLedgerId")
             .HasComputedColumnSql("CASE WHEN `Status` = 'Pending' THEN `LedgerId` ELSE NULL END", stored: true);
         builder.HasIndex("PendingLedgerId")

@@ -1,0 +1,60 @@
+@ExpenseSplit.Api_HostAddress = https://localhost:7198
+@sessionToken = replace-with-login-session-token
+@ledgerId = replace-with-ledger-id
+@membershipId = replace-with-membership-id
+@idempotencyKey = {{$guid}}
+
+### List ledger members
+GET {{ExpenseSplit.Api_HostAddress}}/api/ledgers/{{ledgerId}}/members
+Authorization: Bearer {{sessionToken}}
+
+### Stream matching active users by case-insensitive username substring (2-32 chars, maximum 20)
+GET {{ExpenseSplit.Api_HostAddress}}/api/ledgers/{{ledgerId}}/member-candidates?query=demo
+Authorization: Bearer {{sessionToken}}
+
+### Invite; membership takes effect immediately and an in-app notification is created
+POST {{ExpenseSplit.Api_HostAddress}}/api/ledgers/{{ledgerId}}/members
+Authorization: Bearer {{sessionToken}}
+Content-Type: application/json
+
+{
+  "username": "active_username",
+  "role": "Member"
+}
+
+### Change a member's role (owner only)
+PATCH {{ExpenseSplit.Api_HostAddress}}/api/ledgers/{{ledgerId}}/members/{{membershipId}}/role
+Authorization: Bearer {{sessionToken}}
+Content-Type: application/json
+
+{
+  "role": "Viewer"
+}
+
+### Remove a strictly lower-ranked member
+DELETE {{ExpenseSplit.Api_HostAddress}}/api/ledgers/{{ledgerId}}/members/{{membershipId}}
+Authorization: Bearer {{sessionToken}}
+
+### Transfer ownership to an active member (owner only)
+POST {{ExpenseSplit.Api_HostAddress}}/api/ledgers/{{ledgerId}}/members/{{membershipId}}/transfer-ownership
+Authorization: Bearer {{sessionToken}}
+
+### Request logical ledger deletion (owner only; blocked by pending approvals, unsettled entries, ownership transfers, or lifecycle holds)
+POST {{ExpenseSplit.Api_HostAddress}}/api/ledgers/{{ledgerId}}/deletion
+Authorization: ******
+Idempotency-Key: {{idempotencyKey}}
+Content-Type: application/json
+
+{
+  "expectedVersion": 1,
+  "reason": "No longer needed"
+}
+
+### Cancel ledger deletion during the seven-day grace period (owner only)
+POST {{ExpenseSplit.Api_HostAddress}}/api/ledgers/{{ledgerId}}/deletion/cancel
+Authorization: ******
+Idempotency-Key: {{$guid}}
+
+### List notifications for the current user
+GET {{ExpenseSplit.Api_HostAddress}}/api/notifications
+Authorization: Bearer {{sessionToken}}

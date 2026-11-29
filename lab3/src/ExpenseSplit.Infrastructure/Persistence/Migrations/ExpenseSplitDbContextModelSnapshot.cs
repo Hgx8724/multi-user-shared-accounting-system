@@ -875,6 +875,10 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("char(36)");
 
+                    b.Property<string>("CancellationIdempotencyKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
                     b.Property<DateTime?>("CancelledAtUtc")
                         .HasColumnType("datetime(6)");
 
@@ -883,6 +887,10 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTime?>("ExecutedAtUtc")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
 
                     b.Property<Guid>("LedgerId")
                         .HasColumnType("char(36)");
@@ -920,6 +928,14 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                     b.HasIndex("RequestedByUserId");
 
                     b.HasIndex("LedgerId", "Status");
+
+                    b.HasIndex("LedgerId", "RequestedByUserId", "CancellationIdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ledger_deletion_requests_cancellation_idempotency");
+
+                    b.HasIndex("LedgerId", "RequestedByUserId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ledger_deletion_requests_idempotency");
 
                     b.ToTable("ledger_deletion_requests", (string)null);
                 });

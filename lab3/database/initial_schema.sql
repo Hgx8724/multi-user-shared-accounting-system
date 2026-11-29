@@ -164,6 +164,8 @@ CREATE TABLE `ledger_deletion_requests` (
     `CancelledAtUtc` datetime(6) NULL,
     `ExecutedAtUtc` datetime(6) NULL,
     `Version` bigint NOT NULL,
+    `IdempotencyKey` varchar(64) NULL,
+    `CancellationIdempotencyKey` varchar(64) NULL,
     `PendingLedgerId` char(36) AS (CASE WHEN `Status` = 'Pending' THEN `LedgerId` ELSE NULL END) NULL,
     PRIMARY KEY (`Id`),
     CONSTRAINT `FK_ledger_deletion_requests_ledgers_LedgerId` FOREIGN KEY (`LedgerId`) REFERENCES `ledgers` (`Id`) ON DELETE CASCADE,
@@ -529,6 +531,10 @@ CREATE INDEX `IX_ledger_deletion_requests_LedgerId_Status` ON `ledger_deletion_r
 
 CREATE INDEX `IX_ledger_deletion_requests_RequestedByUserId` ON `ledger_deletion_requests` (`RequestedByUserId`);
 
+CREATE UNIQUE INDEX `UX_ledger_deletion_requests_cancellation_idempotency` ON `ledger_deletion_requests` (`LedgerId`, `RequestedByUserId`, `CancellationIdempotencyKey`);
+
+CREATE UNIQUE INDEX `UX_ledger_deletion_requests_idempotency` ON `ledger_deletion_requests` (`LedgerId`, `RequestedByUserId`, `IdempotencyKey`);
+
 CREATE UNIQUE INDEX `UX_ledger_deletion_requests_pending` ON `ledger_deletion_requests` (`PendingLedgerId`);
 
 CREATE UNIQUE INDEX `IX_ledger_invitations_InviteCodeHash` ON `ledger_invitations` (`InviteCodeHash`);
@@ -610,7 +616,7 @@ CREATE INDEX `IX_user_accounts_Status` ON `user_accounts` (`Status`);
 CREATE UNIQUE INDEX `UX_user_accounts_active_normalized_username` ON `user_accounts` (`ActiveNormalizedUsername`);
 
 INSERT INTO `__EFMigrationsHistory` (`MigrationId`, `ProductVersion`)
-VALUES ('20261123084347_InitialMySqlSchema', '10.0.15');
+VALUES ('20261129115716_InitialMySqlSchema', '10.0.15');
 
 COMMIT;
 

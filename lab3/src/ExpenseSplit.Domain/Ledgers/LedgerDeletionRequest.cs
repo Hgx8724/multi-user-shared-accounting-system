@@ -12,4 +12,6 @@ public sealed class LedgerDeletionRequest
     public DateTime? CancelledAtUtc { get; set; }
     public DateTime? ExecutedAtUtc { get; set; }
     public long Version { get; set; }
+    public string? IdempotencyKey { get; set; }
+    public string? CancellationIdempotencyKey { get; set; }
 }

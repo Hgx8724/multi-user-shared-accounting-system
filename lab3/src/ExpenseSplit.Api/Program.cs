@@ -1,3 +1,4 @@
+using ExpenseSplit.Api.BackgroundServices;
 using ExpenseSplit.Infrastructure;
 using ExpenseSplit.Infrastructure.Configuration;
 using ExpenseSplit.Application.Accounts;
@@ -15,6 +16,7 @@ var connectionString = builder.Configuration.GetConnectionString("ExpenseSplit")
         "Connection string 'ExpenseSplit' is not configured. Use .NET User Secrets, EXPENSE_SPLIT_APP_MYSQL in .env, or ConnectionStrings__ExpenseSplit.");
 
 builder.Services.AddInfrastructure(connectionString);
+builder.Services.AddHostedService<LedgerDeletionWorker>();
 builder.Services.AddAuthentication(SessionAuthenticationDefaults.Scheme)
     .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(
         SessionAuthenticationDefaults.Scheme,

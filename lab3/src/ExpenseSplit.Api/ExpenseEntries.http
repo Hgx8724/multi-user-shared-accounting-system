@@ -1,0 +1,72 @@
+@baseUrl = http://localhost:5194
+@token = replace-with-access-token
+@ledgerId = 00000000-0000-0000-0000-000000000001
+@entryId = 00000000-0000-0000-0000-000000000002
+@approvalId = 00000000-0000-0000-0000-000000000003
+
+### List ledger entries
+GET {{baseUrl}}/api/ledgers/{{ledgerId}}/entries?status=Active&category=Food
+Authorization: Bearer {{token}}
+
+### Get an entry
+GET {{baseUrl}}/api/ledgers/{{ledgerId}}/entries/{{entryId}}
+Authorization: Bearer {{token}}
+
+### Create an entry (ordinary member submissions are pending)
+POST {{baseUrl}}/api/ledgers/{{ledgerId}}/entries
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "purpose": "Shared dinner",
+  "occurredAtUtc": "2026-01-20T18:30:00Z",
+  "category": "Food",
+  "amount": 120.00,
+  "remark": "Team dinner",
+  "splitMethod": "Average",
+  "participantMembershipIds": [
+    "00000000-0000-0000-0000-000000000004",
+    "00000000-0000-0000-0000-000000000005"
+  ],
+  "manualShares": []
+}
+
+### Update an entry
+PUT {{baseUrl}}/api/ledgers/{{ledgerId}}/entries/{{entryId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "purpose": "Shared dinner",
+  "occurredAtUtc": "2026-01-20T18:30:00Z",
+  "category": "Food",
+  "amount": 120.00,
+  "remark": "Updated receipt",
+  "splitMethod": "Manual",
+  "participantMembershipIds": [
+    "00000000-0000-0000-0000-000000000004",
+    "00000000-0000-0000-0000-000000000005"
+  ],
+  "manualShares": [
+    { "membershipId": "00000000-0000-0000-0000-000000000004", "amount": 60.00 },
+    { "membershipId": "00000000-0000-0000-0000-000000000005", "amount": 60.00 }
+  ]
+}
+
+### Withdraw a pending request
+POST {{baseUrl}}/api/ledgers/{{ledgerId}}/entries/{{entryId}}/withdraw
+Authorization: Bearer {{token}}
+
+### List pending approvals (owner/admin only)
+GET {{baseUrl}}/api/ledgers/{{ledgerId}}/approvals
+Authorization: Bearer {{token}}
+
+### Approve an application (owner/admin only)
+POST {{baseUrl}}/api/ledgers/{{ledgerId}}/approvals/{{approvalId}}/review
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "decision": "approve",
+  "remark": "Receipt verified"
+}

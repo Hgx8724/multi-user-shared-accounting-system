@@ -1,0 +1,199 @@
+@inject LedgerApiClient LedgerApi
+@inject SettlementApiClient SettlementApi
+@inject NotificationApiClient NotificationApi
+@inject AuthSessionStore SessionStore
+@inject NavigationManager Navigation
+
+<section class="home-dashboard" aria-labelledby="home-title">
+	<header class="home-heading">
+		<div>
+			<p class="welcome-kicker">合账工作台</p>
+			<h1 id="home-title">欢迎回来，@Session.Username</h1>
+			<p class="welcome-copy">账本、结算与通知一览，快速回到共同记账进度。</p>
+		</div>
+		<a class="home-primary-link" href="/ledgers">查看全部账本</a>
+	</header>
+
+	@if (isLoading)
+	{
+		<div class="home-loading" role="status">正在整理你的工作台...</div>
+	}
+	else
+	{
+		<div class="home-overview" aria-label="工作台概览">
+			<div class="overview-stat"><span>参与账本</span><strong>@(ledgers?.Count ?? 0)</strong></div>
+			<div class="overview-stat"><span>本月共同支出</span><strong>@FormatCurrency(ledgers?.Sum(x => x.MonthlyExpense) ?? 0m)</strong></div>
+			<div class="overview-stat"><span>待结算账目</span><strong>@(settlementDashboard?.TotalPendingEntryCount ?? 0)</strong></div>
+			<div class="overview-stat"><span>未读通知</span><strong>@unreadNotificationCount</strong></div>
+		</div>
+
+		<div class="home-card-grid">
+			<section class="home-card" aria-labelledby="home-ledgers-title">
+				<header class="home-card-header">
+					<div><p class="home-card-kicker">LEDGERS</p><h2 id="home-ledgers-title">我的账本</h2></div>
+					<a href="/ledgers">全部账本 <span aria-hidden="true">→</span></a>
+				</header>
+				@if (ledgerError is not null)
+				{
+					<p class="home-card-error" role="alert">@ledgerError</p>
+				}
+				else if (ledgers is { Count: 0 })
+				{
+					<p class="home-card-empty">还没有账本，创建或加入账本后会显示在这里。</p>
+					<a class="home-card-action" href="/ledgers">前往账本</a>
+				}
+				else if (ledgers is not null)
+				{
+					<div class="home-ledger-list">
+						@foreach (var ledger in ledgers.OrderByDescending(x => x.CreatedAtUtc).Take(3))
+						{
+							<a class="home-ledger-item" href="@($"/ledgers/{ledger.Id}")">
+								<span class="home-card-icon" aria-hidden="true">账</span>
+								<span class="home-ledger-copy"><strong>@ledger.Name</strong><small>@RoleLabel(ledger.Role) · @ledger.MemberCount 位成员</small></span>
+								<span class="home-ledger-expense">@FormatCurrency(ledger.MonthlyExpense)</span>
+							</a>
+						}
+					</div>
+				}
+			</section>
+
+			<section class="home-card" aria-labelledby="home-settlement-title">
+				<header class="home-card-header">
+					<div><p class="home-card-kicker">SETTLEMENT</p><h2 id="home-settlement-title">结算概览</h2></div>
+					<a href="/settlements">结算中心 <span aria-hidden="true">→</span></a>
+				</header>
+				@if (settlementError is not null)
+				{
+					<p class="home-card-error" role="alert">@settlementError</p>
+				}
+				else if (settlementDashboard is not null)
+				{
+					<p class="home-settlement-total">@settlementDashboard.TotalPendingEntryCount 笔待结算账目 <strong>@FormatCurrency(settlementDashboard.TotalPendingAmount)</strong></p>
+					@if (settlementDashboard.Ledgers.Count == 0)
+					{
+						<p class="home-card-empty">加入账本后即可查看结算进度。</p>
+					}
+					else
+					{
+						<div class="home-settlement-list">
+							@foreach (var item in settlementDashboard.Ledgers.OrderByDescending(x => x.PendingEntryCount).ThenBy(x => x.LedgerName).Take(3))
+							{
+								<a class="home-settlement-item" href="@($"/settlements/{item.LedgerId}")">
+									<span><strong>@item.LedgerName</strong><small>@(item.CanSettle ? "可发起结算" : "结算摘要")</small></span>
+									<span class="home-settlement-count">@item.PendingEntryCount 笔 <strong>@FormatCurrency(item.PendingAmount)</strong></span>
+								</a>
+							}
+						</div>
+					}
+				}
+			</section>
+
+			<section class="home-card home-notification-card" aria-labelledby="home-notifications-title">
+				<header class="home-card-header">
+					<div><p class="home-card-kicker">NOTIFICATIONS</p><h2 id="home-notifications-title">最近通知</h2></div>
+					<a href="/notifications">全部通知 <span aria-hidden="true">→</span></a>
+				</header>
+				@if (notificationError is not null)
+				{
+					<p class="home-card-error" role="alert">@notificationError</p>
+				}
+				else if (notifications is { Count: 0 })
+				{
+					<p class="home-card-empty">暂无通知，有新的账本动态时会显示在这里。</p>
+				}
+				else if (notifications is not null)
+				{
+					<div class="home-notification-list">
+						@foreach (var notification in notifications.Take(3))
+						{
+							<a class="home-notification-item @(notification.IsRead ? string.Empty : "unread")" href="@($"/ledgers/{notification.LedgerId}")">
+								<span class="home-notification-dot" aria-hidden="true"></span>
+								<span class="home-notification-copy"><strong>@NotificationTitle(notification.Type)</strong><small>@notification.Content</small></span>
+								<time datetime="@notification.CreatedAtUtc.ToString("O")">@notification.CreatedAtUtc.ToLocalTime().ToString("MM-dd")</time>
+							</a>
+						}
+					</div>
+				}
+			</section>
+		</div>
+	}
+</section>
+
+@code {
+	[Parameter, EditorRequired]
+	public StoredAuthSession Session { get; set; } = default!;
+
+	private List<LedgerSummaryResponse>? ledgers;
+	private SettlementDashboardResponse? settlementDashboard;
+	private List<UserNotificationResponse>? notifications;
+	private string? ledgerError;
+	private string? settlementError;
+	private string? notificationError;
+	private bool isLoading = true;
+
+	private int unreadNotificationCount => notifications?.Count(x => !x.IsRead) ?? 0;
+
+	protected override Task OnParametersSetAsync() => LoadAsync();
+
+	private async Task LoadAsync()
+	{
+		var ledgerTask = LedgerApi.ListAsync(Session.SessionToken);
+		var settlementTask = SettlementApi.GetDashboardAsync(Session.SessionToken);
+		var notificationTask = NotificationApi.ListAsync(Session.SessionToken);
+		await Task.WhenAll(ledgerTask, settlementTask, notificationTask);
+
+		if (ledgerTask.Result.StatusCode == StatusCodes.Status401Unauthorized
+			|| settlementTask.Result.StatusCode == StatusCodes.Status401Unauthorized
+			|| notificationTask.Result.StatusCode == StatusCodes.Status401Unauthorized)
+		{
+			await SessionStore.ClearAsync();
+			Navigation.NavigateTo("/?notice=session-expired", replace: true);
+			return;
+		}
+
+		if (ledgerTask.Result.Succeeded && ledgerTask.Result.Value is not null)
+			ledgers = ledgerTask.Result.Value.Where(x => x.Status != "PendingDeletion").ToList();
+		else
+			ledgerError = ledgerTask.Result.Error?.Message ?? "无法加载账本摘要";
+
+		if (settlementTask.Result.Succeeded && settlementTask.Result.Value is not null)
+			settlementDashboard = settlementTask.Result.Value;
+		else
+			settlementError = settlementTask.Result.Error?.Message ?? "无法加载结算摘要";
+
+		if (notificationTask.Result.Succeeded && notificationTask.Result.Value is not null)
+			notifications = notificationTask.Result.Value.ToList();
+		else
+			notificationError = notificationTask.Result.Error?.Message ?? "无法加载通知摘要";
+
+		isLoading = false;
+	}
+
+	private static string FormatCurrency(decimal amount) =>
+		string.Create(System.Globalization.CultureInfo.GetCultureInfo("zh-CN"), $"¥{amount:N2}");
+
+	private static string RoleLabel(string role) => role switch
+	{
+		"Owner" => "所有者",
+		"Admin" => "管理员",
+		"Member" => "普通成员",
+		"Viewer" => "只读访客",
+		_ => role
+	};
+
+	private static string NotificationTitle(string type) => type switch
+	{
+		"LedgerDeletionRequested" => "账本删除申请",
+		"LedgerDeletionCancelled" => "账本删除已取消",
+		"LedgerDeleted" => "账本已删除",
+		"ApprovalApproved" => "账目申请已批准",
+		"ApprovalRejected" => "账目申请未通过",
+		"EntryModified" => "账目已更新",
+		"SettlementGenerated" => "结算报告已生成",
+		"LedgerMemberInvited" => "你已加入账本",
+		"LedgerMemberRemoved" => "账本成员变更",
+		"LedgerMemberRoleChanged" => "成员角色变更",
+		"LedgerOwnershipTransferred" => "账本所有权已移交",
+		_ => "账本通知"
+	};
+}

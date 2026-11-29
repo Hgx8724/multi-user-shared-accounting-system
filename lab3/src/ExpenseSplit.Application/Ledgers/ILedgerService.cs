@@ -14,6 +14,24 @@ public interface ILedgerService
         string name,
         AuthRequestMetadata metadata,
         CancellationToken cancellationToken = default);
+
+    Task<LedgerServiceResult<LedgerSummaryResponse>> RequestDeletionAsync(
+        Guid ledgerId,
+        Guid userId,
+        long expectedVersion,
+        string idempotencyKey,
+        string? reason,
+        AuthRequestMetadata metadata,
+        CancellationToken cancellationToken = default);
+
+    Task<LedgerServiceResult<LedgerSummaryResponse>> CancelDeletionAsync(
+        Guid ledgerId,
+        Guid userId,
+        string idempotencyKey,
+        AuthRequestMetadata metadata,
+        CancellationToken cancellationToken = default);
+
+    Task<int> ProcessDueDeletionRequestsAsync(CancellationToken cancellationToken = default);
 }
 
 public sealed record LedgerServiceResult<T>(

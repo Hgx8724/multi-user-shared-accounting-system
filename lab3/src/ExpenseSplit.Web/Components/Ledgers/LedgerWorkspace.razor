@@ -51,7 +51,7 @@
 		<div class="ledger-grid">
 			@foreach (var ledger in ledgers)
 			{
-				<article class="ledger-card" @key="ledger.Id">
+				<a class="ledger-card" href="@($"/ledgers/{ledger.Id}")" @key="ledger.Id">
 					<div class="ledger-card-topline">
 						<span class="ledger-card-icon" aria-hidden="true">
 							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -74,10 +74,10 @@
 						</div>
 					</div>
 					<footer class="ledger-card-footer">
-						<span>@(ledger.Status == "Archived" ? "已归档" : "正常使用")</span>
+						<span>@(ledger.Status switch { "Archived" => "已归档", "PendingDeletion" => $"删除待处理 · {ledger.DeletionScheduledAtUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm")}", _ => "正常使用" })</span>
 						<span>创建于 @ledger.CreatedAtUtc.ToLocalTime().ToString("yyyy-MM-dd")</span>
 					</footer>
-				</article>
+				</a>
 			}
 		</div>
 	}

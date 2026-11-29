@@ -1,9 +1,348 @@
 @page "/settlements"
+@page "/settlements/{LedgerId:guid}"
 @rendermode InteractiveServer
 @layout WorkspaceLayout
+@inject SettlementApiClient SettlementApi
+@inject AuthSessionStore SessionStore
+@inject NavigationManager Navigation
 
 <PageTitle>结算 | 合账</PageTitle>
 
 <AuthenticatedPage Context="session">
-    <WorkspacePlaceholder Title="结算" Description="结算功能将在下一阶段接入。" />
+    <section class="settlements-page" aria-labelledby="settlements-title">
+        @if (isLoading)
+        {
+            <div class="settlement-state" role="status">正在加载结算信息...</div>
+        }
+        else if (loadError is not null)
+        {
+            <div class="settlement-state settlement-state-error" role="alert">
+                <span>@loadError</span>
+                <button type="button" class="settlement-secondary-button" @onclick="() => LoadAsync(session)">重试</button>
+            </div>
+        }
+        else if (LedgerId == Guid.Empty)
+        {
+            <header class="settlement-page-heading">
+                <div><p class="settlement-kicker">结清共同开销</p><h1 id="settlements-title">结算中心</h1><p>查看各账本待结算进度，进入账本预览并生成结算报告。</p></div>
+            </header>
+            @if (dashboard is { Ledgers.Count: 0 })
+            {
+                <div class="settlement-empty"><h2>还没有可查看的账本</h2><p>加入账本后，待结算账目和结算历史会显示在这里。</p><a href="/ledgers">前往账本</a></div>
+            }
+            else if (dashboard is not null)
+            {
+                <div class="settlement-ledger-grid">
+                    @foreach (var item in dashboard.Ledgers)
+                    {
+                        <a class="settlement-ledger-card" href="@($"/settlements/{item.LedgerId}")">
+                            <div class="settlement-ledger-card-top"><span class="settlement-ledger-icon" aria-hidden="true">账</span><span class="settlement-role">@RoleLabel(item.Role)</span></div>
+                            <h2>@item.LedgerName</h2>
+                            <div class="settlement-ledger-stats"><span>@item.PendingEntryCount 笔待结算账目</span><strong>@FormatCurrency(item.PendingAmount)</strong></div>
+                            <span class="settlement-ledger-link">@(item.CanSettle ? "预览并结算" : "查看结算") <span aria-hidden="true">→</span></span>
+                        </a>
+                    }
+                </div>
+            }
+        }
+        else if (preview is not null)
+        {
+            <a class="settlement-back-link" href="/settlements">← 返回结算中心</a>
+            <header class="settlement-page-heading settlement-detail-heading">
+                <div><p class="settlement-kicker">账本结算 · @RoleLabel(preview.Role)</p><h1 id="settlements-title">@preview.LedgerName</h1><p>结算仅使用已冻结的付款和分摊快照，付款建议供线下协商参考。</p></div>
+                @if (preview.CanSettle && preview.EntryCount > 0)
+                {
+                    <button type="button" class="settlement-primary-button" @onclick="OpenConfirmation">生成结算报告</button>
+                }
+            </header>
+
+            <div class="settlement-summary-grid">
+                <div class="settlement-summary-card"><span>待结算账目</span><strong>@preview.EntryCount</strong></div>
+                <div class="settlement-summary-card"><span>账目金额合计</span><strong>@FormatCurrency(preview.TotalAmount)</strong></div>
+                <div class="settlement-summary-card"><span>建议付款笔数</span><strong>@preview.Transfers.Count</strong></div>
+            </div>
+
+            @if (preview.EntryCount == 0)
+            {
+                <div class="settlement-empty"><h2>当前没有待结算账目</h2><p>生效中的账目会在这里预览，结算完成的账目不会重复计入。</p></div>
+            }
+            else
+            {
+                <div class="settlement-detail-grid">
+                    <section class="settlement-panel" aria-labelledby="settlement-balances-title">
+                        <header class="settlement-panel-header"><div><p class="settlement-kicker">MEMBER BALANCES</p><h2 id="settlement-balances-title">成员应收应付</h2></div></header>
+                        <div class="settlement-line-list">
+                            @foreach (var line in preview.Lines)
+                            {
+                                <article class="settlement-line-card" @key="line.MembershipId">
+                                    <div><strong>@line.DisplayName</strong><small>承担 @FormatCurrency(line.ShareTotal)</small></div>
+                                    <span class="@(line.NetAmount > 0 ? "net-credit" : line.NetAmount < 0 ? "net-debt" : "net-even")">@(line.NetAmount > 0 ? "应收 " : line.NetAmount < 0 ? "应付 " : "已平衡 ")@FormatCurrency(Math.Abs(line.NetAmount))</span>
+                                </article>
+                            }
+                        </div>
+                    </section>
+
+                    <section class="settlement-panel" aria-labelledby="settlement-transfers-title">
+                        <header class="settlement-panel-header"><div><p class="settlement-kicker">SUGGESTED PAYMENTS</p><h2 id="settlement-transfers-title">建议付款路径</h2></div><span class="offline-note">线下支付建议</span></header>
+                        @if (preview.Transfers.Count == 0)
+                        {
+                            <p class="settlement-panel-empty">成员间净额已平衡，无需付款。</p>
+                        }
+                        else
+                        {
+                            <div class="settlement-transfer-list">
+                                @foreach (var transfer in preview.Transfers)
+                                {
+                                    <article class="settlement-transfer-card" @key="(transfer.DebtorMembershipId, transfer.CreditorMembershipId)">
+                                        <div><strong>@transfer.DebtorName</strong><small>付款</small></div>
+                                        <span class="transfer-arrow" aria-hidden="true">→</span>
+                                        <div><strong>@transfer.CreditorName</strong><small>收款</small></div>
+                                        <strong class="transfer-amount">@FormatCurrency(transfer.Amount)</strong>
+                                    </article>
+                                }
+                            </div>
+                        }
+                    </section>
+                </div>
+
+                <section class="settlement-panel settlement-entries-panel" aria-labelledby="settlement-entries-title">
+                    <header class="settlement-panel-header"><div><p class="settlement-kicker">FROZEN ENTRIES</p><h2 id="settlement-entries-title">本次纳入账目</h2></div><span>@preview.Entries.Count 笔</span></header>
+                    <div class="settlement-entry-list">
+                        @foreach (var entry in preview.Entries)
+                        {
+                            <article class="settlement-entry-item" @key="entry.EntryId"><span><strong>@entry.Purpose</strong><small>@entry.OccurredAtUtc.ToLocalTime().ToString("yyyy-MM-dd")</small></span><strong>@FormatCurrency(entry.Amount)</strong></article>
+                        }
+                    </div>
+                </section>
+            }
+
+            <section class="settlement-panel settlement-history-panel" aria-labelledby="settlement-history-title">
+                <header class="settlement-panel-header"><div><p class="settlement-kicker">SETTLEMENT HISTORY</p><h2 id="settlement-history-title">历史报告</h2></div><span>@reports.Count 份</span></header>
+                @if (reports.Count == 0)
+                {
+                    <p class="settlement-panel-empty">生成结算后，报告会保存在这里供成员查看。</p>
+                }
+                else
+                {
+                    <div class="settlement-report-list">
+                        @foreach (var report in reports)
+                        {
+                            <button type="button" class="settlement-report-item" @key="report.Id" @onclick="() => OpenReportAsync(session, report.Id)">
+                                <span><strong>@report.GeneratedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</strong><small>@report.GeneratedByName · @report.EntryCount 笔账目</small></span>
+                                <span class="settlement-report-total">@FormatCurrency(report.TotalAmount)<span aria-hidden="true">→</span></span>
+                            </button>
+                        }
+                    </div>
+                }
+            </section>
+        }
+    </section>
 </AuthenticatedPage>
+
+@if (isConfirmationOpen)
+{
+    <div class="settlement-dialog-backdrop" role="presentation" @onclick="CloseConfirmation">
+        <section class="settlement-dialog" role="alertdialog" aria-modal="true" aria-labelledby="settlement-confirm-title" @onclick:stopPropagation="true">
+            <p class="settlement-kicker">确认结算</p>
+            <h2 id="settlement-confirm-title">生成本次结算报告？</h2>
+            <p>将结清 @preview?.EntryCount 笔账目，共 @FormatCurrency(preview?.TotalAmount ?? 0m)。操作完成后不可撤销，付款路径仅供线下参考。</p>
+            @if (createError is not null) { <p class="settlement-error" role="alert">@createError</p> }
+            <footer><button type="button" class="settlement-secondary-button" disabled="@isCreating" @onclick="CloseConfirmation">取消</button><button type="button" class="settlement-primary-button" disabled="@isCreating" @onclick="CreateSettlementAsync">@(isCreating ? "正在生成..." : "确认并生成")</button></footer>
+        </section>
+    </div>
+}
+
+@if (selectedReport is not null)
+{
+    <div class="settlement-dialog-backdrop" role="presentation" @onclick="CloseReport">
+        <section class="settlement-dialog settlement-report-dialog" role="dialog" aria-modal="true" aria-labelledby="report-dialog-title" @onclick:stopPropagation="true">
+            <header><div><p class="settlement-kicker">结算报告 · @selectedReport.GeneratedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</p><h2 id="report-dialog-title">@selectedReport.LedgerName</h2><p>由 @selectedReport.GeneratedByName 生成 · @selectedReport.EntryCount 笔账目 · @FormatCurrency(selectedReport.TotalAmount)</p></div><button type="button" class="settlement-dialog-close" aria-label="关闭报告" @onclick="CloseReport">×</button></header>
+            <h3>成员净额</h3>
+            @foreach (var line in selectedReport.Lines)
+            {
+                <div class="report-line"><span>@line.DisplayName</span><strong class="@(line.NetAmount > 0 ? "net-credit" : line.NetAmount < 0 ? "net-debt" : "net-even")">@FormatCurrency(line.NetAmount)</strong></div>
+            }
+            <h3>建议付款路径 <span class="offline-note">线下支付建议</span></h3>
+            @if (selectedReport.Transfers.Count == 0)
+            {
+                <p class="settlement-panel-empty">无需付款。</p>
+            }
+            @foreach (var transfer in selectedReport.Transfers)
+            {
+                <div class="report-line"><span>@transfer.DebtorName → @transfer.CreditorName</span><strong>@FormatCurrency(transfer.Amount)</strong></div>
+            }
+            <h3>纳入账目</h3>
+            @foreach (var entry in selectedReport.Entries)
+            {
+                <div class="report-line"><span>@entry.Purpose</span><strong>@FormatCurrency(entry.Amount)</strong></div>
+            }
+            <footer><button type="button" class="settlement-secondary-button" @onclick="CloseReport">关闭</button></footer>
+        </section>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public Guid LedgerId { get; set; }
+
+    private StoredAuthSession? currentSession;
+    private Guid loadedLedgerId;
+    private SettlementDashboardResponse? dashboard;
+    private SettlementPreviewResponse? preview;
+    private List<SettlementReportSummaryResponse> reports = [];
+    private SettlementReportResponse? selectedReport;
+    private string? loadError;
+    private string? createError;
+    private string? pendingIdempotencyKey;
+    private bool isLoading = true;
+    private bool isConfirmationOpen;
+    private bool isCreating;
+
+    protected override Task OnParametersSetAsync()
+    {
+        if (currentSession is not null && loadedLedgerId != LedgerId)
+        {
+            return LoadAsync(currentSession);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        currentSession = await SessionStore.GetAsync();
+        if (currentSession is null)
+        {
+            Navigation.NavigateTo("/", replace: true);
+            return;
+        }
+
+        await LoadAsync(currentSession);
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync(StoredAuthSession session)
+    {
+        isLoading = true;
+        loadError = null;
+        preview = null;
+        reports = [];
+        selectedReport = null;
+        loadedLedgerId = LedgerId;
+        var dashboardTask = SettlementApi.GetDashboardAsync(session.SessionToken);
+        await dashboardTask;
+        if (await HandleUnauthorizedAsync(dashboardTask.Result.StatusCode)) return;
+        if (!dashboardTask.Result.Succeeded || dashboardTask.Result.Value is null)
+        {
+            loadError = dashboardTask.Result.Error?.Message ?? "无法加载结算摘要";
+            isLoading = false;
+            return;
+        }
+
+        dashboard = dashboardTask.Result.Value;
+        if (LedgerId == Guid.Empty)
+        {
+            isLoading = false;
+            return;
+        }
+
+        if (!dashboard.Ledgers.Any(x => x.LedgerId == LedgerId))
+        {
+            loadError = "账本不存在或你无权访问。";
+            isLoading = false;
+            return;
+        }
+
+        var previewTask = SettlementApi.GetPreviewAsync(session.SessionToken, LedgerId);
+        var reportsTask = SettlementApi.ListReportsAsync(session.SessionToken, LedgerId);
+        await Task.WhenAll(previewTask, reportsTask);
+        if (await HandleUnauthorizedAsync(previewTask.Result.StatusCode)
+            || await HandleUnauthorizedAsync(reportsTask.Result.StatusCode)) return;
+        if (!previewTask.Result.Succeeded || previewTask.Result.Value is null)
+        {
+            loadError = previewTask.Result.Error?.Message ?? "无法加载结算预览";
+            isLoading = false;
+            return;
+        }
+
+        preview = previewTask.Result.Value;
+        if (!reportsTask.Result.Succeeded || reportsTask.Result.Value is null)
+        {
+            loadError = reportsTask.Result.Error?.Message ?? "无法加载历史报告";
+            isLoading = false;
+            return;
+        }
+
+        reports = reportsTask.Result.Value.ToList();
+        isLoading = false;
+    }
+
+    private void OpenConfirmation()
+    {
+        createError = null;
+        isConfirmationOpen = true;
+    }
+
+    private void CloseConfirmation()
+    {
+        if (!isCreating) isConfirmationOpen = false;
+    }
+
+    private async Task CreateSettlementAsync()
+    {
+        if (currentSession is null || preview is null || !preview.CanSettle || preview.EntryCount == 0) return;
+        isCreating = true;
+        createError = null;
+        pendingIdempotencyKey ??= Guid.NewGuid().ToString("N");
+        var result = await SettlementApi.CreateAsync(
+            currentSession.SessionToken, LedgerId, pendingIdempotencyKey);
+        if (await HandleUnauthorizedAsync(result.StatusCode)) return;
+        isCreating = false;
+        if (!result.Succeeded || result.Value is null)
+        {
+            createError = result.Error?.Message ?? "生成结算报告失败";
+            return;
+        }
+
+        pendingIdempotencyKey = null;
+        isConfirmationOpen = false;
+        selectedReport = result.Value;
+        await LoadAsync(currentSession);
+    }
+
+    private async Task OpenReportAsync(StoredAuthSession session, Guid reportId)
+    {
+        var result = await SettlementApi.GetReportAsync(session.SessionToken, LedgerId, reportId);
+        if (await HandleUnauthorizedAsync(result.StatusCode)) return;
+        if (!result.Succeeded || result.Value is null)
+        {
+            loadError = result.Error?.Message ?? "无法加载结算报告";
+            return;
+        }
+
+        selectedReport = result.Value;
+    }
+
+    private void CloseReport() => selectedReport = null;
+
+    private async Task<bool> HandleUnauthorizedAsync(int statusCode)
+    {
+        if (statusCode != StatusCodes.Status401Unauthorized) return false;
+        await SessionStore.ClearAsync();
+        Navigation.NavigateTo("/?notice=session-expired", replace: true);
+        return true;
+    }
+
+    private static string FormatCurrency(decimal amount) =>
+        string.Create(System.Globalization.CultureInfo.GetCultureInfo("zh-CN"), $"¥{amount:N2}");
+
+    private static string RoleLabel(string role) => role switch
+    {
+        "Owner" => "所有者",
+        "Admin" => "管理员",
+        "Member" => "普通成员",
+        "Viewer" => "只读访客",
+        _ => role
+    };
+}

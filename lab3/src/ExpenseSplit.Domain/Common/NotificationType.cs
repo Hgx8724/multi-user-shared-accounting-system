@@ -7,6 +7,11 @@ public enum NotificationType
     EntryModified,
     SettlementGenerated,
     LedgerDeletionRequested,
+    LedgerDeletionCancelled,
     LedgerDeleted,
-    MemberRemarkChanged
+    MemberRemarkChanged,
+    LedgerMemberInvited,
+    LedgerMemberRemoved,
+    LedgerMemberRoleChanged,
+    LedgerOwnershipTransferred
 }

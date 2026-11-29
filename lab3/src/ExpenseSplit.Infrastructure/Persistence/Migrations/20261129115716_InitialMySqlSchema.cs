@@ -302,6 +302,8 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                     CancelledAtUtc = table.Column<DateTime>(type: "datetime(6)", nullable: true),
                     ExecutedAtUtc = table.Column<DateTime>(type: "datetime(6)", nullable: true),
                     Version = table.Column<long>(type: "bigint", nullable: false),
+                    IdempotencyKey = table.Column<string>(type: "varchar(64)", maxLength: 64, nullable: true),
+                    CancellationIdempotencyKey = table.Column<string>(type: "varchar(64)", maxLength: 64, nullable: true),
                     PendingLedgerId = table.Column<Guid>(type: "char(36)", nullable: true, computedColumnSql: "CASE WHEN `Status` = 'Pending' THEN `LedgerId` ELSE NULL END", stored: true)
                 },
                 constraints: table =>
@@ -1130,6 +1132,18 @@ namespace ExpenseSplit.Infrastructure.Persistence.Migrations
                 name: "IX_ledger_deletion_requests_RequestedByUserId",
                 table: "ledger_deletion_requests",
                 column: "RequestedByUserId");
+
+            migrationBuilder.CreateIndex(
+                name: "UX_ledger_deletion_requests_cancellation_idempotency",
+                table: "ledger_deletion_requests",
+                columns: new[] { "LedgerId", "RequestedByUserId", "CancellationIdempotencyKey" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "UX_ledger_deletion_requests_idempotency",
+                table: "ledger_deletion_requests",
+                columns: new[] { "LedgerId", "RequestedByUserId", "IdempotencyKey" },
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "UX_ledger_deletion_requests_pending",
