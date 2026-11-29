@@ -49,7 +49,7 @@ src\ExpenseSplit.Api\bin\Release\net10.0\ExpenseSplit.Api.exe
 
 ### 发布 Windows x64 可执行程序
 
-若目标演示机没有安装 .NET 运行时，可在联网且已安装 .NET 10 SDK 的 Windows 机器上分别发布 API 和 Web。自包含发布会把 .NET 运行时一并打包；请分开发布，因为 Web 和 API 是两个需要分别启动的进程：
+若目标演示机没有安装 .NET 运行时，可在联网且已安装 .NET 10 SDK 的 Windows 机器上分别发布 API、Web 和 Desktop。自包含发布会把 .NET 运行时一并打包；API 与 Web 是独立进程，Desktop 是调用 API 的 Windows 客户端，启动 API 后才能进行业务操作：
 
 ```powershell
 dotnet publish src\ExpenseSplit.Api\ExpenseSplit.Api.csproj `
@@ -59,9 +59,38 @@ dotnet publish src\ExpenseSplit.Api\ExpenseSplit.Api.csproj `
 dotnet publish src\ExpenseSplit.Web\ExpenseSplit.Web.csproj `
   --configuration Release --runtime win-x64 --self-contained true `
   -p:PublishSingleFile=true --output artifacts\web
+
+dotnet publish src\ExpenseSplit.Desktop\ExpenseSplit.Desktop.csproj `
+  --configuration Release --runtime win-x64 --self-contained true `
+  -p:PublishSingleFile=true --output artifacts\desktop
 ```
 
-发布文件分别位于 `artifacts\api` 和 `artifacts\web`。运行发布版本前仍须配置 MySQL 连接串、HTTPS 监听地址和有效证书，并为 Web 配置指向 API 的 HTTPS `ApiBaseUrl`；部署配置不要使用 `.env` 中的演示凭据。若只是本机课程演示，建议使用下面的开发启动命令，项目已提供 HTTPS 启动配置。
+发布文件分别位于 `artifacts\api`、`artifacts\web` 和 `artifacts\desktop`。桌面程序入口是 `artifacts\desktop\ExpenseSplit.Desktop.exe`。运行发布版本前仍须配置 MySQL 连接串、HTTPS 监听地址和有效证书，并为 Web 配置指向 API 的 HTTPS `ApiBaseUrl`；部署配置不要使用 `.env` 中的演示凭据。
+Release 的 `bin\Release` 是构建输出，不是 Web 部署目录：直接运行其中的 Web `.exe` 可能找不到 Web 静态资源，造成页面缺少样式或脚本。应运行 `dotnet publish` 生成的发布目录，其中包含 `wwwroot` 和静态资源清单。直接运行 `.exe` 时默认使用 Production 环境，`appsettings.Development.json` 和 `launchSettings.json` 不会自动应用；API 必须显式设置 `ASPNETCORE_URLS` 为 HTTPS `7198`，Web 则配置指向该 API 的 HTTPS `ApiBaseUrl`。
+
+本机首次运行前，若尚未信任开发 HTTPS 证书，请在 PowerShell 执行 `dotnet dev-certs https --trust`。下面两个进程要分别在独立 PowerShell 窗口启动。先启动 API（从 `lab3` 根目录执行；连接串需已在环境变量或仓库根目录 `.env` 中配置）：
+
+```powershell
+$env:ASPNETCORE_URLS = "https://localhost:7198;http://localhost:5194"
+Push-Location .\artifacts\api
+& ".\ExpenseSplit.Api.exe"
+Pop-Location
+```
+
+看到 API 显示监听 `https://localhost:7198` 后，再在另一个窗口启动 Web：
+
+```powershell
+dotnet publish src\ExpenseSplit.Web\ExpenseSplit.Web.csproj `
+  --configuration Release --output artifacts\web
+
+$env:ApiBaseUrl = "https://localhost:7198"
+$env:ASPNETCORE_URLS = "https://localhost:7261;http://localhost:5100"
+Push-Location .\artifacts\web
+& ".\ExpenseSplit.Web.exe"
+Pop-Location
+```
+
+从发布目录启动可确保 Web 找到随发布内容提供的静态资源；显式设置 `ASPNETCORE_URLS` 可避免 API 和 Web 都默认监听 `http://localhost:5000`。若端口已被占用，请改为可用端口：API 的 HTTPS 端口还必须与 Web 的 `ApiBaseUrl` 一致。生产部署应为 HTTPS 配置有效证书，不能依赖本机开发证书。若只是本机课程演示，建议使用下面的开发启动命令，项目已提供 HTTPS 启动配置。
 
 ## 启动 Web Demo
 
